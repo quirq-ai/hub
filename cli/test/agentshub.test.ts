@@ -9,7 +9,7 @@ import {
   agentsHubConfig, CANCEL_ROUTE, CHECK_GAP_MS, CHECK_ROUTE, COOKIE, handleAgentsHub, heldSteps, HOLD_MS, MAX_PER_BUILDER,
   MAX_STEPS, resetAgentsHub, START_ROUTE, WAIT_ROUTE, type AgentsHubConfig,
 } from '../src/agentshub.ts';
-import { CALLBACK_ROUTE } from '../src/xosignin.ts';
+import { CALLBACK_ROUTE } from '../src/agentshub.ts';
 
 const CALLBACK = `https://hub.example${CALLBACK_ROUTE}`;
 

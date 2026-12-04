@@ -134,7 +134,7 @@ export function restartCheck(packageDir: string, home: string, tmp: string, plat
 }
 
 export const REINSTALL =
-  'd="$(mktemp -d)" && git clone -q --depth 1 https://github.com/quirq-ai/space-hub "$d" && "$d/scripts/install-cli.sh" --prefix ~/.local';
+  'd="$(mktemp -d)" && git clone -q --depth 1 https://github.com/quirq-ai/hub "$d" && "$d/scripts/install-cli.sh" --prefix ~/.local';
 
 // On Windows npm's own prefix (%APPDATA%\npm) is already in the home folder,
 // so the plain install command does.
@@ -151,20 +151,16 @@ export function hubCheck(server: string, mine: number, hub: { current: number; o
 }
 
 export interface Account {
-  builder: string | null; // null: the token is no builder yet
-  owner: string[]; // spaces it owns (its personal space first)
-  member: string[]; // spaces it is a member of
+  name: string | null; // null: the token has no name on this hub yet
+  role: string; // owner, member, or "" (signed in, not on the team)
 }
 
 export function accountCheck(server: string, loggedIn: boolean, account: Account | null): Check {
-  if (!loggedIn) return { name: 'Account', level: 'fail', text: `not logged in to ${server}`, fix: ['spacehub auth login'] };
+  if (!loggedIn) return { name: 'Account', level: 'fail', text: `not logged in to ${server}`, fix: ['hub auth login'] };
   if (!account) return { name: 'Account', level: 'warn', text: 'not checked: the hub could not be reached' };
-  if (!account.builder) return { name: 'Account', level: 'fail', text: `this identity has no builder on ${server} yet`, fix: ['spacehub auth login'] };
-  const roles = [
-    account.owner.length ? `owner of ${account.owner.join(', ')}` : '',
-    account.member.length ? `member of ${account.member.join(', ')}` : '',
-  ].filter(Boolean);
-  return { name: 'Account', level: 'ok', text: `signed in as ${account.builder}${roles.length ? `: ${roles.join('; ')}` : ''}` };
+  if (!account.name) return { name: 'Account', level: 'fail', text: `this identity has no name on ${server} yet`, fix: ['hub auth login'] };
+  if (!account.role) return { name: 'Account', level: 'warn', text: `signed in as ${account.name}, not a member yet: you can read, and an owner can add you`, fix: [`hub member add ${account.name}   (run by an owner)`] };
+  return { name: 'Account', level: 'ok', text: `signed in as ${account.name}, ${account.role === 'owner' ? 'an owner' : 'a member'}` };
 }
 
 const MARK: Record<Level, string> = { ok: 'ok  ', warn: 'warn', fail: 'FAIL' };

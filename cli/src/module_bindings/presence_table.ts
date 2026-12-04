@@ -13,11 +13,10 @@ import {
 export default __t.row({
   connectionId: __t.connectionId().primaryKey().name("connection_id"),
   projectId: __t.u64().name("project_id"),
-  agent: __t.string(),
+  who: __t.string(),
   mode: __t.string(),
   branch: __t.string(),
   since: __t.timestamp(),
   seenAt: __t.timestamp().name("seen_at"),
-  space: __t.string(),
   host: __t.string(),
 });

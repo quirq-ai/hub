@@ -11,7 +11,12 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  identity: __t.identity().primaryKey(),
-  username: __t.string(),
-  createdAt: __t.timestamp().name("created_at"),
+  key: __t.string().primaryKey(),
+  source: __t.string(),
+  status: __t.string(),
+  message: __t.string(),
+  requestedAt: __t.timestamp().name("requested_at"),
+  updatedAt: __t.timestamp().name("updated_at"),
+  syncedAt: __t.timestamp().name("synced_at"),
+  projects: __t.u32(),
 });

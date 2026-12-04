@@ -11,6 +11,5 @@ import {
 } from "spacetimedb";
 
 export default {
-  space: __t.string(),
-  member: __t.string(),
+  name: __t.string(),
 };

@@ -1,4 +1,4 @@
-// One connection to the spacehub database plus small read helpers. Reads are
+// One connection to the hub's database plus small read helpers. Reads are
 // short-lived subscriptions: subscribe, take what arrived, unsubscribe.
 import { DbConnection, tables } from './module_bindings';
 import type { Identity, RowTypedQuery } from 'spacetimedb';
@@ -79,7 +79,7 @@ export function hubProtocol(conn: Conn): Promise<HubProtocol | null> {
 
 // A long-running command cannot go on with a hub it no longer matches.
 function quit(message: string): never {
-  process.stderr.write(`spacehub: ${message}\n`);
+  process.stderr.write(`hub: ${message}\n`);
   process.exit(1);
 }
 
@@ -130,48 +130,28 @@ export function snapshot<T>(conn: Conn, query: string | RowTypedQuery<any, any>,
   });
 }
 
-export async function findProject(conn: Conn, fullName: string) {
-  const find = (name: string) =>
-    snapshot(conn, tables.project.where(s => s.fullName.eq(name)), () => [...conn.db.project.iter()].find(s => s.fullName === name));
-  const found = await find(fullName);
-  if (found || !fullName.includes('/')) return found;
-  const [space, ...rest] = fullName.split('/');
-  const own = await spaceOf(conn, space);
-  return own === space ? undefined : find([own, ...rest].join('/'));
+export function findProject(conn: Conn, name: string) {
+  return snapshot(conn, tables.project.where(p => p.name.eq(name)), () => [...conn.db.project.iter()].find(p => p.name === name));
 }
 
-// A top-level space: a builder's personal space, an org or an agent.
-export async function findSpace(conn: Conn, name: string) {
-  const find = (n: string) => snapshot(conn, tables.space.where(s => s.name.eq(n)), () => [...conn.db.space.iter()].find(s => s.name === n));
-  const found = await find(name);
-  if (found) return found;
-  const own = await spaceOf(conn, name);
-  return own === name ? undefined : find(own);
+export function listProjects(conn: Conn) {
+  return snapshot(conn, 'SELECT * FROM project', () => [...conn.db.project.iter()].sort((a, b) => a.name.localeCompare(b.name)));
 }
 
-// The space a name stands for: a builder's second name (space_alias) stands
-// for the builder's space, any other name for itself, as on the hub.
-export async function spaceOf(conn: Conn, name: string): Promise<string> {
-  try {
-    const alias = await snapshot(conn, tables.spaceAlias.where(a => a.name.eq(name)), () => [...conn.db.spaceAlias.iter()].find(a => a.name === name));
-    return alias?.space ?? name;
-  } catch {
-    return name; // a hub from before second names
-  }
-}
-
-export async function spaceRoles(conn: Conn, name: string) {
-  const space = await spaceOf(conn, name);
-  return snapshot(conn, tables.spaceRole.where(r => r.space.eq(space)), () =>
-    [...conn.db.spaceRole.iter()].filter(r => r.space === space).sort((a, b) => (a.role === b.role ? a.member.localeCompare(b.member) : a.role === 'owner' ? -1 : 1))
+// The team: owners first, then members, by name.
+export function listMembers(conn: Conn) {
+  return snapshot(conn, 'SELECT * FROM member', () =>
+    [...conn.db.member.iter()].sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'owner' ? -1 : 1))
   );
 }
 
-export async function projectsIn(conn: Conn, name: string) {
-  const space = await spaceOf(conn, name);
-  return snapshot(conn, tables.project.where(p => p.owner.eq(space)), () =>
-    [...conn.db.project.iter()].filter(p => p.owner === space).sort((a, b) => a.name.localeCompare(b.name))
-  );
+export function findAgent(conn: Conn, name: string) {
+  return snapshot(conn, tables.agent.where(a => a.name.eq(name)), () => [...conn.db.agent.iter()].find(a => a.name === name));
+}
+
+// The hub's settings (name, description, join, accounts) as a map.
+export function hubSettings(conn: Conn): Promise<Map<string, string>> {
+  return snapshot(conn, 'SELECT * FROM hub_setting', () => new Map([...conn.db.hubSetting.iter()].map(row => [row.key, row.value])));
 }
 
 export function listRefs(conn: Conn, projectId: bigint) {
@@ -180,9 +160,9 @@ export function listRefs(conn: Conn, projectId: bigint) {
   );
 }
 
-export function findUser(conn: Conn, identity: Identity) {
-  return snapshot(conn, tables.user.where(u => u.identity.eq(identity)), () =>
-    [...conn.db.user.iter()].find(u => u.identity.isEqual(identity))
+export function findPerson(conn: Conn, identity: Identity) {
+  return snapshot(conn, tables.person.where(u => u.identity.eq(identity)), () =>
+    [...conn.db.person.iter()].find(u => u.identity.isEqual(identity))
   );
 }
 

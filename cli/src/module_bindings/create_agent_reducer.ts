@@ -12,7 +12,6 @@ import {
 
 export default {
   name: __t.string(),
-  parent: __t.string(),
   identity: __t.string(),
   token: __t.string(),
   description: __t.string(),

@@ -14,11 +14,11 @@ export type Runner = {
 };
 export type WorkerResult = { summary: string | null; links: string[]; error: string | null };
 export type Worker = {
-  taskId: string; runnerId: string; runnerUrl: string; launcher: string; space: string; project: string;
+  taskId: string; runnerId: string; runnerUrl: string; launcher: string; project: string;
   conversation: string; title: string; status: string; result: WorkerResult | null; createdAt: string; updatedAt: string;
 };
 export type NewRunner = { id: string; owner: string; name: string; kind: string; url: string; sealedToken: string; capabilities: Capabilities; via: Via; isDefault: boolean };
-export type NewWorker = { taskId: string; runnerId: string; runnerUrl: string; launcher: string; space: string; project: string; conversation: string; title: string };
+export type NewWorker = { taskId: string; runnerId: string; runnerUrl: string; launcher: string; project: string; conversation: string; title: string };
 
 export interface RunnerStore {
   listRunners(owner: string): Promise<Runner[]>;
@@ -81,7 +81,7 @@ function toRunner(row: Record<string, unknown>): Runner {
 function toWorker(row: Record<string, unknown>): Worker {
   return {
     taskId: String(row.task_id), runnerId: String(row.runner_id), runnerUrl: String(row.runner_url), launcher: String(row.launcher),
-    space: String(row.space), project: String(row.project), conversation: String(row.conversation), title: String(row.title),
+    project: String(row.project), conversation: String(row.conversation), title: String(row.title),
     status: String(row.status), result: resultOf(row.result), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
   };
 }
@@ -115,7 +115,7 @@ export function adminStore(cfg: AdminHttp): RunnerStore {
     },
     async addWorker(w) {
       checked(w.taskId, TASK_ID, 'task id'); checked(w.runnerId, RUNNER_ID, 'runner id'); checked(w.launcher, USERNAME, 'username');
-      await call(cfg, 'worker_add', [w.taskId, w.runnerId, w.runnerUrl, w.launcher, w.space, w.project, w.conversation, w.title]);
+      await call(cfg, 'worker_add', [w.taskId, w.runnerId, w.runnerUrl, w.launcher, w.project, w.conversation, w.title]);
     },
     async updateWorker(taskId, p) {
       await call(cfg, 'worker_update', [checked(taskId, TASK_ID, 'task id'), p.status ?? '', p.result ? JSON.stringify(p.result) : '',

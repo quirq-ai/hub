@@ -15,7 +15,7 @@ export default __t.row({
   at: __t.timestamp(),
   projectId: __t.u64().name("project_id"),
   path: __t.string(),
-  agent: __t.string(),
+  who: __t.string(),
   kind: __t.string(),
   subject: __t.string(),
   oid: __t.string(),

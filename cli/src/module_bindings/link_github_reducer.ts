@@ -11,8 +11,5 @@ import {
 } from "spacetimedb";
 
 export default {
-  subject: __t.string(),
-  username: __t.string(),
-  identity: __t.string(),
-  token: __t.string(),
+  source: __t.string(),
 };

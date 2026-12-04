@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
-import { agentSpacesOwnedBy, handleWorkers, type WorkersDeps } from '../src/workers.ts';
+import { handleWorkers, type WorkersDeps } from '../src/workers.ts';
 import { memoryStore } from '../src/runnerstore.ts';
 import { sealKey } from '../src/seal.ts';
 
@@ -97,11 +97,11 @@ const hubBroken = fakeRunner([], undefined, { connect: true, failTasks: true });
 const hubBearer = fakeRunner(['b-priya'], undefined, { bearer: true });
 for (const h of [hubA, hubB, hubL, hubF, hubC, hubFull, hubBroken, hubBearer]) await new Promise<void>(r => h.server.listen(0, '127.0.0.1', r));
 
-const people: Record<string, { spaces: string[]; projects: string[] }> = {
-  priya: { spaces: ['priya', 'acme'], projects: [] },
-  arjun: { spaces: ['arjun', 'acme'], projects: [] },
-  carol: { spaces: ['carol'], projects: ['acme/site'] },       // a collaborator on one project
-  outsider: { spaces: ['outsider'], projects: [] },
+const people: Record<string, { member: boolean }> = {
+  priya: { member: true },
+  arjun: { member: true },
+  carol: { member: true },
+  outsider: { member: false },                                 // signed in, not on the team
 };
 const chats: { who: string; project: string; content: string }[] = [];
 const deps: WorkersDeps = {
@@ -133,7 +133,7 @@ async function as(who: string | null, method: string, path: string, body?: unkno
   return { status: r.status, text, json: (text ? JSON.parse(text) : null) as any };
 }
 const launch = (who: string, extra: object = {}) =>
-  as(who, 'POST', '/-/api/workers', { space: 'acme', project: 'site', conversation: 'Chat/general/chat.json', text: 'Fix the login test', repo: 'acme/site', ...extra });
+  as(who, 'POST', '/-/api/workers', { project: 'site', conversation: 'Chat/general/chat.json', text: 'Fix the login test', repo: 'acme/site', ...extra });
 
 // ---------------------------------------------------------------- tests (they build on each other, in order)
 let priyaRunner = '', arjunRunner = '', taskA = '', leakRunner = '', leakTask = '';
@@ -174,12 +174,12 @@ test('only the owner renames, tests or disconnects a runner; a second runner can
 });
 
 test('the chat learns who may launch where', async () => {
-  const p = (await as('priya', 'GET', '/-/api/workers?space=acme&project=site')).json;
+  const p = (await as('priya', 'GET', '/-/api/workers?project=site')).json;
   assert.equal(p.canLaunch, true);
   assert.deepEqual(p.runners.map((r: any) => r.name), ['Work hub', 'Small runner']);
-  assert.equal((await as('carol', 'GET', '/-/api/workers?space=acme&project=site')).json.canLaunch, false);   // no runner
-  assert.equal((await as('outsider', 'GET', '/-/api/workers?space=acme&project=site')).json.canLaunch, false);
-  assert.equal((await as(null, 'GET', '/-/api/workers?space=acme&project=site')).json.canLaunch, false);
+  assert.equal((await as('carol', 'GET', '/-/api/workers?project=site')).json.canLaunch, false);   // no runner
+  assert.equal((await as('outsider', 'GET', '/-/api/workers?project=site')).json.canLaunch, false);
+  assert.equal((await as(null, 'GET', '/-/api/workers?project=site')).json.canLaunch, false);
 });
 
 test('launch runs on the launcher\'s default runner, records the worker, then saves the chat turn', async () => {
@@ -190,7 +190,7 @@ test('launch runs on the launcher\'s default runner, records the worker, then sa
   assert.equal(r.json.saved, true);
   assert.equal(hubA.seen.slice(before).find(s => s.method === 'POST')!.auth, 'Bearer tok-priya');
   const w = await store.getWorker(taskA);
-  assert.deepEqual([w!.launcher, w!.space, w!.project, w!.runnerId], ['priya', 'acme', 'site', priyaRunner]);
+  assert.deepEqual([w!.launcher, w!.project, w!.runnerId], ['priya', 'site', priyaRunner]);
   assert.match(chats.at(-1)!.content, new RegExp(`<!-- agenthub:task=${taskA} -->$`));
   assert.equal(chats.at(-1)!.who, 'priya');
   assert.equal((await launch('outsider')).status, 403);
@@ -213,7 +213,7 @@ test("every member reads a worker with the launcher's token; outsiders cannot", 
   assert.equal(seen.json.task.id, taskA);
   assert.deepEqual([seen.json.launcher, seen.json.mine, seen.json.runner.kind], ['priya', false, 'Agents Hub · OpenAI']);
   assert.ok(hubA.seen.slice(before).every(s => s.auth === 'Bearer tok-priya'), 'arjun reads it with priya\'s token, not his own');
-  assert.equal((await as('carol', 'GET', `/-/api/workers/${taskA}`)).status, 200);   // a collaborator in acme
+  assert.equal((await as('carol', 'GET', `/-/api/workers/${taskA}`)).status, 200);   // a member
   assert.equal((await as('outsider', 'GET', `/-/api/workers/${taskA}`)).status, 403);
   assert.equal((await as(null, 'GET', `/-/api/workers/${taskA}`)).status, 401);
   assert.equal((await as('arjun', 'GET', `/-/api/workers/${taskA}/events?after=0`)).json.events.length, 1);
@@ -263,11 +263,11 @@ test("one hub, two people's tokens: each worker is read with its own launcher's 
 
 test('a former member cannot steer the worker they launched', async () => {
   const t = (await launch('arjun')).json.task.id;
-  people.arjun.spaces = ['arjun'];                                         // removed from acme
+  people.arjun.member = false;                                             // removed from the team
   await new Promise(r => setTimeout(r, 0));
   const r = await as('arjun', 'POST', `/-/api/workers/${t}/stop`);
   assert.equal(r.status, 403);
-  people.arjun.spaces = ['arjun', 'acme'];
+  people.arjun.member = true;
 });
 
 test('a runner without stop, follow up or steps refuses them; nothing secret reaches an answer', async () => {
@@ -460,19 +460,6 @@ test('a worker that writes about "Bearer" headers is shown, kept and followed li
   assert.equal(steps.status, 200, steps.text);
   assert.equal(steps.json.events.length, 2);
   assert.ok(!steps.text.includes('b-priya'), 'the token is still taken out');
-});
-
-test("an agent's space belongs to its parent's owners, as the module says", () => {
-  const roles = [{ space: 'acme', role: 'owner' }, { space: 'beta', role: 'member' }];
-  const agents = [
-    { name: 'acme-bot', parent: 'acme' },        // the org priya owns
-    { name: 'priya-bot', parent: 'priya' },      // her own space
-    { name: 'deep-bot', parent: 'acme-bot' },    // an agent of an agent
-    { name: 'beta-bot', parent: 'beta' },        // she is only a member there
-    { name: 'bob-bot', parent: 'bob' },
-  ];
-  assert.deepEqual(agentSpacesOwnedBy('priya', roles, agents).sort(), ['acme-bot', 'deep-bot', 'priya-bot']);
-  assert.deepEqual(agentSpacesOwnedBy('carol', [], agents), []);
 });
 
 test('Connect Agents Hub on: the runners list says so, with Launchpad\'s create page for Settings\' "no hub yet" dialog', async () => {

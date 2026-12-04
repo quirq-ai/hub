@@ -3,8 +3,8 @@
 //   - GitHub's API: an account, its public repositories, one repository;
 //   - mirrorProject: bring one project in step with a GitHub repository by
 //     refplan's rules (work done on the hub is never thrown away);
-//   - GithubSync: keep every space linked to a GitHub user or organization
-//     in step, as the hub admin, on request and every so often.
+//   - GithubSync: keep the hub in step with the GitHub user or organization
+//     it is linked to, as the hub admin, on request and every so often.
 //
 // SPACEHUB_GITHUB_API points at another API (tests use a stand-in, whose
 // clone URLs are then used as they are); SPACEHUB_GITHUB_TOKEN raises
@@ -14,7 +14,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { connectTo, errorMessage, listRefs, projectsIn, snapshot, tables, type Conn } from './conn';
+import { connectTo, errorMessage, findProject, listProjects, listRefs, snapshot, tables, type Conn } from './conn';
 import { planRefs, pushPlan, readRefs } from './refplan';
 
 // A problem to show the person who asked, as it is.
@@ -145,7 +145,7 @@ export interface MirrorResult {
 // Bring `project` in step with the repository at `cloneUrl`, pushing as the
 // identity in `pushEnv` (SPACEHUB_TOKEN). `conn` is that identity's
 // connection: it reads the hub's refs and records ref_sync rows.
-export async function mirrorProject(conn: Conn, project: { id: bigint; fullName: string }, cloneUrl: string, pushEnv: Record<string, string>): Promise<MirrorResult> {
+export async function mirrorProject(conn: Conn, project: { id: bigint; name: string }, cloneUrl: string, pushEnv: Record<string, string>): Promise<MirrorResult> {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'spacehub-mirror-'));
   try {
     const repo = path.join(tmp, 'repo.git');
@@ -157,14 +157,14 @@ export async function mirrorProject(conn: Conn, project: { id: bigint; fullName:
       return new Map(rows.map(r => [r.ref, r.githubOid]));
     });
     const plan = await planRefs(repo, github, hub, last);
-    const moved = await pushPlan(repo, `quirq://${project.fullName}`, plan, { ...pushEnv, SPACEHUB_HOME: path.join(tmp, 'home') });
+    const moved = await pushPlan(repo, `quirq:${project.name}`, plan, { ...pushEnv, SPACEHUB_HOME: path.join(tmp, 'home') });
     const records = [
       ...plan.synced.map(s => ({ ref: s.ref, githubOid: s.oid, status: 'synced' })),
       ...plan.update.filter(u => moved.get(u.ref)).map(u => ({ ref: u.ref, githubOid: u.oid, status: 'synced' })),
       ...plan.diverged.map(d => ({ ref: d.ref, githubOid: d.oid, status: 'diverged' })),
       ...plan.gone.filter(ref => !plan.remove.some(r => r.ref === ref) || moved.get(ref)).map(ref => ({ ref, githubOid: '', status: 'gone' })),
     ];
-    for (let i = 0; i < records.length; i += 500) await conn.reducers.recordRefSync({ project: project.fullName, refs: records.slice(i, i + 500) });
+    for (let i = 0; i < records.length; i += 500) await conn.reducers.recordRefSync({ project: project.name, refs: records.slice(i, i + 500) });
     const head = (await run('git', ['-C', repo, 'symbolic-ref', '--short', 'HEAD']).catch(() => '')).trim();
     const tried = plan.update.length + plan.remove.length;
     const ok = [...moved.values()].filter(Boolean).length;
@@ -174,7 +174,7 @@ export async function mirrorProject(conn: Conn, project: { id: bigint; fullName:
   }
 }
 
-// ---------------------------------------------------------------- linked spaces
+// ---------------------------------------------------------------- the linked account
 
 export interface GithubSyncConfig {
   server: string;
@@ -186,12 +186,12 @@ export interface GithubSyncConfig {
   everyMinutes: number; // 0: only on request
 }
 
-// Syncs spaces linked to GitHub accounts, one at a time, as the hub admin:
+// Syncs the hub from the GitHub account it is linked to, as the hub admin:
 // when an owner links or asks (status "requested"), and every so often.
 export class GithubSync {
   private config: GithubSyncConfig;
   private conn: Conn | null = null;
-  private waiting: string[] = [];
+  private waiting = false;
   private busy = false;
 
   constructor(config: GithubSyncConfig) {
@@ -201,7 +201,7 @@ export class GithubSync {
   start() {
     const attempt = () =>
       this.connect().catch(err => {
-        process.stderr.write(`spacehub-web: GitHub sync: ${errorMessage(err)}; retrying\n`);
+        process.stderr.write(`hub-web: GitHub sync: ${errorMessage(err)}; retrying\n`);
         setTimeout(attempt, 5000);
       });
     void attempt();
@@ -211,62 +211,60 @@ export class GithubSync {
   private async connect() {
     const { conn } = await connectTo(this.config.server, this.config.db, this.config.adminToken, { reconnect: true });
     this.conn = conn;
-    const wanted = (r: { space: string; status: string }) => {
-      if (r.status === 'requested') this.enqueue(r.space);
+    const wanted = (r: { status: string }) => {
+      if (r.status === 'requested') this.enqueue();
     };
-    conn.db.spaceLink.onInsert((_ctx, r) => wanted(r));
-    conn.db.spaceLink.onUpdate((_ctx, _old, r) => wanted(r));
+    conn.db.githubLink.onInsert((_ctx, r) => wanted(r));
+    conn.db.githubLink.onUpdate((_ctx, _old, r) => wanted(r));
     await new Promise<void>((resolve, reject) =>
       conn
         .subscriptionBuilder()
         .onApplied(() => {
           // A sync cut short by a restart starts again.
-          for (const r of conn.db.spaceLink.iter()) if (r.status === 'running') this.enqueue(r.space);
+          for (const r of conn.db.githubLink.iter()) if (r.status === 'running') this.enqueue();
           resolve();
         })
         .onError(ctx => reject(new Error(`subscription failed: ${(ctx as { event?: unknown }).event}`)))
-        .subscribe(tables.spaceLink)
+        .subscribe(tables.githubLink)
     );
   }
 
-  // Spaces whose last sync is older than everyMinutes.
+  // Sync again when the last sync is older than everyMinutes.
   private due() {
     if (!this.conn) return;
     const cutoff = BigInt(Date.now() - this.config.everyMinutes * 60_000) * 1000n;
-    for (const r of this.conn.db.spaceLink.iter()) {
-      if ((r.status === 'done' || r.status === 'failed') && r.updatedAt.microsSinceUnixEpoch < cutoff) this.enqueue(r.space);
+    for (const r of this.conn.db.githubLink.iter()) {
+      if ((r.status === 'done' || r.status === 'failed') && r.updatedAt.microsSinceUnixEpoch < cutoff) this.enqueue();
     }
   }
 
-  private enqueue(space: string) {
-    if (!this.waiting.includes(space)) this.waiting.push(space);
+  private enqueue() {
+    this.waiting = true;
     void this.next();
   }
 
   private async next() {
-    if (this.busy || !this.conn) return;
-    const space = this.waiting.shift();
-    if (!space) return;
+    if (this.busy || !this.conn || !this.waiting) return;
+    this.waiting = false;
     this.busy = true;
     try {
-      await this.sync(this.conn, space);
+      await this.sync(this.conn);
     } catch (err) {
-      process.stderr.write(`spacehub-web: GitHub sync of ${space}: ${errorMessage(err)}\n`);
+      process.stderr.write(`hub-web: GitHub sync: ${errorMessage(err)}\n`);
     }
     this.busy = false;
     void this.next();
   }
 
-  private async sync(conn: Conn, space: string) {
-    const link = [...conn.db.spaceLink.iter()].find(r => r.space === space);
+  private async sync(conn: Conn) {
+    const link = [...conn.db.githubLink.iter()][0];
     if (!link) return;
-    const status = (s: string, message: string, projects = 0) => conn.reducers.setLinkStatus({ space, status: s, message, projects });
+    const status = (s: string, message: string, projects = 0) => conn.reducers.setLinkStatus({ status: s, message, projects });
     const login = link.source.replace(/^https:\/\/github\.com\//, '');
     try {
       await status('running', 'listing repositories');
       const repos = await listRepos(this.config.api, login, this.config.maxRepos);
-      const builder = await githubBuilder(this.config.api, login);
-      const existing = new Set((await projectsIn(conn, space)).map(p => p.name));
+      const existing = new Set((await listProjects(conn)).map(p => p.name));
       const pushEnv = { SPACEHUB_TOKEN: this.config.adminToken, SPACEHUB_SERVER: this.config.server, SPACEHUB_DB: this.config.db };
       let done = 0;
       let diverged = 0;
@@ -278,15 +276,14 @@ export class GithubSync {
           continue;
         }
         await status('running', `syncing ${i + 1} of ${repos.length}: ${repo.name}`);
-        const full = `${space}/${repo.name}`;
+        const full = repo.name;
         const fresh = !existing.has(repo.name);
         try {
           if (fresh) {
-            await conn.reducers.createProject({ space, name: repo.name, description: repo.description });
-            await conn.reducers.setProjectBuilder({ project: full, ...builder });
+            await conn.reducers.createProject({ name: repo.name, description: repo.description });
             await conn.reducers.startImport({ project: full, source: repo.source });
           }
-          const project = (await projectsIn(conn, space)).find(p => p.name === repo.name);
+          const project = await findProject(conn, repo.name);
           if (!project) throw new Error(`project ${full} is missing`);
           const result = await mirrorProject(conn, project, repo.cloneUrl, pushEnv);
           diverged += result.diverged;

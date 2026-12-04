@@ -9,7 +9,7 @@
 //     404: this hub has no OAuth App (sign in with a gh token below)
 //   POST /-/api/auth/github/device/poll   {"session": "..."}
 //     200 {"status": "pending", "interval": 5} until the person says yes on
-//     GitHub, then 200 {"status": "done", "builder", "token", "created"};
+//     GitHub, then 200 {"status": "done", "name", "token", "created"};
 //     403 they said no, or not a user account; 410 the code ran out
 //
 // GitHub hands the token (no scopes: it reads only the public profile) to the
@@ -20,15 +20,15 @@
 // Without an app:
 //
 //   POST /-/api/auth/github   Authorization: Bearer <a GitHub token>
-//     200 {"builder": "octocat", "token": "...", "created": true | false}
-//     401 GitHub does not take the token as a user's; 403 not a user account,
-//     or builders come from xo; 409 the name is taken or reserved here
+//     200 {"name": "octocat", "token": "...", "created": true | false}
+//     401 GitHub does not take the token as a user's; 403 not a user account;
+//     409 the name is taken or reserved here
 //
 // The CLI sends the token of the GitHub account logged in on that machine
 // (gh auth token, or GH_TOKEN) and this service asks GitHub whose it is.
 //
-// Either way the service answers with that account's builder and hub token,
-// making the builder on the first sign-in: named after the GitHub login, with
+// Either way the service answers with that account's person and hub token,
+// making the person on the first sign-in: named after the GitHub login, with
 // a new identity whose token the hub keeps (the private github_account table),
 // so the same account signs in again on any machine. The GitHub token is used
 // to ask whose it is and never kept or logged.
@@ -135,34 +135,33 @@ function checkedUser(body: { id?: unknown; login?: unknown; type?: unknown } | n
   return { id, login: body.login };
 }
 
-// Where builders come from on this hub (hub_state "accounts"; none is open).
+// How people get a name on this hub (hub_setting "accounts"; none is open).
 export async function accountsSetting(cfg: AdminHttp): Promise<string> {
-  const [row] = await select(cfg, "SELECT value FROM hub_state WHERE key = 'accounts'");
+  const [row] = await select(cfg, "SELECT value FROM hub_setting WHERE key = 'accounts'");
   return row ? String(row.value) : 'open';
 }
 
 // `id` is a checked whole number, so it goes into the SQL as it is.
-async function builderOf(cfg: AdminHttp, id: number) {
-  const [row] = await select(cfg, `SELECT username, token FROM github_account WHERE github_id = ${id}`);
-  return row ? { builder: String(row.username), token: String(row.token) } : null;
+async function personOf(cfg: AdminHttp, id: number) {
+  const [row] = await select(cfg, `SELECT name, token FROM github_account WHERE github_id = ${id}`);
+  return row ? { name: String(row.name), token: String(row.token) } : null;
 }
 
 export async function signIn(cfg: SignInConfig, githubToken: string) {
   return signInUser(cfg, await githubUser(cfg.github, githubToken));
 }
 
-// The builder of a GitHub account, made on its first sign-in (also the
+// The person of a GitHub account, made on its first sign-in (also the
 // website's sign-in, githubsignin.ts).
 export async function signInUser(cfg: SignInConfig, user: { id: number; login: string }) {
-  const known = await builderOf(cfg, user.id);
+  const known = await personOf(cfg, user.id);
   if (known) return { ...known, created: false };
-  if ((await accountsSetting(cfg)) === 'xo') throw new Reply(403, 'builders on this hub are made by xo: run xo login');
   const made = await newIdentity(cfg);
   try {
-    await call(cfg, 'github_link_builder', [user.id, user.login, made.identity, made.token]);
+    await call(cfg, 'github_link_person', [user.id, user.login, made.identity, made.token]);
   } catch (err) {
     // Another sign-in for the same account made it first: that one stands.
-    const raced = await builderOf(cfg, user.id);
+    const raced = await personOf(cfg, user.id);
     if (raced) return { ...raced, created: false };
     if (err instanceof Reply && /is taken|is reserved|a name is/.test(err.message)) {
       const why = /"[^"]*" is (taken|reserved)/.exec(err.message)?.[0] ?? err.message;
@@ -170,11 +169,11 @@ export async function signInUser(cfg: SignInConfig, user: { id: number; login: s
     }
     throw err;
   }
-  return { builder: user.login.toLowerCase(), token: made.token, created: true };
+  return { name: user.login.toLowerCase(), token: made.token, created: true };
 }
 
 // At most SIGNIN_LIMIT sign-ins a minute across all callers, so the route
-// cannot be used to make GitHub API calls (or builders) in bulk. Counted per
+// cannot be used to make GitHub API calls (or people) in bulk. Counted per
 // process; the hub runs one web service.
 export const SIGNIN_LIMIT = 30;
 let window = { start: 0, count: 0 };

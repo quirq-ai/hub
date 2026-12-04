@@ -1,19 +1,16 @@
 // The hub's app: open-chat's interface over the whole hub. The proxy sends
-// the hub's own pages here; the module still renders the code views
-// (tree, blob, raw, commits, commit, refs, activity) and the guide.
+// the hub's own pages here; the module still renders raw files and the guide.
 //
-//   GET  /, /<space>, /<space>/<project>   the app's page (its path within a project is in the #hash);
-//                                          a visitor who is not signed in is sent from / to the
-//                                          hub's front project (visitorHome)
-//   GET  /-/app/<file>                     the app's script, styles and images (built from app/)
-//   GET  /-/api/view?space=&project=&path= the hub, a space or a project as folders and files
-//                                          (the module's /api, see module/src/workspace.ts)
-//   GET  /-/api/me                         who is signed in
-//   GET  /-/avatar/<name>                  a builder's, org's or agent's picture (avatar.ts)
-//   POST /-/api/chat                       save chat turns as the signed-in builder (append_chat)
-//   POST /-/api/space-picture              an org owner picks the GitHub organization whose picture
-//                                          the org shows, or clears it (set_space_github)
-//   POST /-/api/start-chat                 start an org's, an agent's or a project's chat (start_chat)
+//   GET  /, /<project>               the app's page (its path within a project is in the #hash);
+//                                    a visitor who is not signed in may be sent from / to the
+//                                    hub's front project (visitorHome)
+//   GET  /-/app/<file>               the app's script, styles and images (built from app/)
+//   GET  /-/api/view?project=&path=  the hub or a project as folders and files
+//                                    (the module's /api, see module/src/workspace.ts)
+//   GET  /-/api/me                   who is signed in
+//   GET  /-/avatar/<name>            a person's or agent's picture (avatar.ts)
+//   POST /-/api/chat                 save chat turns as the signed-in person (append_chat)
+//   POST /-/api/start-chat           start the hub's or a project's chat (start_chat)
 //
 // The browser never talks to SpacetimeDB: reads come from the module over
 // HTTP, and a chat is saved with the session's own token, so the module's
@@ -24,8 +21,8 @@ import type http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Conn } from './conn';
-import { findUser } from './conn';
-import { forgetAvatar, handleAvatar } from './avatar';
+import { findPerson } from './conn';
+import { handleAvatar } from './avatar';
 import { visitorLanding } from './visitor';
 
 export const APP_CSP =
@@ -38,8 +35,8 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.map': 'application/json; charset=utf-8',
 };
-// Pages the proxy sends here: the hub, a space, a project.
-const PAGE = /^\/(?:([a-z0-9][a-z0-9-]*)(?:\/([A-Za-z0-9_.-]+))?)?\/?$/;
+// Pages the proxy sends here: the hub, a project.
+const PAGE = /^\/(?:([A-Za-z0-9_][A-Za-z0-9_.-]*))?\/?$/;
 const MAX_BODY = 64 * 1024;
 
 export interface AppDeps {
@@ -47,10 +44,8 @@ export interface AppDeps {
   internalHttp: string;
   db: string;
   /** Run `fn` on a connection made with `token`, closed afterwards. */
-  withConn: <T>(token: string, fn: (conn: Conn, identity: Parameters<typeof findUser>[1]) => Promise<T>) => Promise<T>;
+  withConn: <T>(token: string, fn: (conn: Conn, identity: Parameters<typeof findPerson>[1]) => Promise<T>) => Promise<T>;
   sessionOf: (req: http.IncomingMessage) => Promise<{ token: string; username: string } | null>;
-  /** Whether the request comes from a hub operator (SPACEHUB_RECOVERY_OPERATORS), who alone sees Sub-hubs and backups. */
-  operator?: (req: http.IncomingMessage) => Promise<boolean>;
 }
 
 /** Where the built app lives: SPACEHUB_APP_DIR, else app/dist beside this checkout. */
@@ -102,29 +97,23 @@ const object = (value: unknown): value is Record<string, unknown> => value !== n
 
 /** The turns a browser may send; the module checks the rest. */
 export function parseChat(input: unknown) {
-  if (!object(input) || typeof input.space !== 'string' || typeof input.project !== 'string' || typeof input.conversation !== 'string' || !Array.isArray(input.turns)) return null;
+  if (!object(input) || typeof input.project !== 'string' || typeof input.conversation !== 'string' || !Array.isArray(input.turns)) return null;
   const turns = input.turns.map(turn => {
     if (!object(turn) || typeof turn.id !== 'string' || typeof turn.role !== 'string' || typeof turn.content !== 'string') return null;
     const links = turn.links === undefined ? [] : Array.isArray(turn.links) && turn.links.every(link => object(link) && typeof link.label === 'string' && typeof link.path === 'string') ? (turn.links as { label: string; path: string }[]).map(({ label, path }) => ({ label, path })) : null;
     return links ? { id: turn.id, role: turn.role, content: turn.content, links } : null;
   });
   if (turns.some(turn => !turn)) return null;
-  return { project: `${input.space}/${input.project}`, conversation: input.conversation, turns: turns as { id: string; role: string; content: string; links: { label: string; path: string }[] }[] };
+  return { project: input.project, conversation: input.conversation, turns: turns as { id: string; role: string; content: string; links: { label: string; path: string }[] }[] };
 }
 
-// Changes the app makes as the signed-in builder, each through one reducer,
+// Changes the app makes as the signed-in person, each through one reducer,
 // so the module's own checks decide who may.
 const ACTIONS: Record<string, { what: string; usage: string; call: (input: Record<string, unknown>) => ((conn: Conn) => Promise<unknown>) | null; after?: (input: Record<string, unknown>) => void }> = {
-  '/-/api/space-picture': {
-    what: 'change the picture',
-    usage: 'Send a space and a GitHub organization.',
-    call: ({ space, login }) => (typeof space === 'string' && typeof login === 'string' ? conn => conn.reducers.setSpaceGithub({ space, login }) : null),
-    after: ({ space }) => forgetAvatar(String(space)),
-  },
   '/-/api/start-chat': {
     what: 'start a chat',
-    usage: 'Send a space, and a project or "".',
-    call: ({ space, project }) => (typeof space === 'string' && typeof project === 'string' ? conn => conn.reducers.startChat({ space, project }) : null),
+    usage: 'Send a project, or "" for the hub\'s chat.',
+    call: ({ project }) => (typeof project === 'string' ? conn => conn.reducers.startChat({ project }) : null),
   },
 };
 
@@ -171,7 +160,7 @@ export async function handleApp(deps: AppDeps, req: http.IncomingMessage, res: h
 
   if (req.method === 'GET' && route === '/-/api/me') {
     const session = await deps.sessionOf(req);
-    json(res, 200, { name: session?.username ?? null, operator: session && deps.operator ? await deps.operator(req) : false });
+    json(res, 200, { name: session?.username ?? null });
     return true;
   }
 
@@ -186,10 +175,10 @@ export async function handleApp(deps: AppDeps, req: http.IncomingMessage, res: h
     } catch (error) {
       return json(res, 400, { error: error instanceof Error && error.message.includes('too long') ? error.message : 'Invalid chat message.' }), true;
     }
-    if (!input) return json(res, 400, { error: 'Send a space, project, conversation and its new messages.' }), true;
+    if (!input) return json(res, 400, { error: 'Send a project, conversation and its new messages.' }), true;
     try {
       const saved = await deps.withConn(decodeURIComponent(token), async (conn, identity) => {
-        if (!(await findUser(conn, identity))) return false;
+        if (!(await findPerson(conn, identity))) return false;
         await conn.reducers.appendChat(input);
         return true;
       });
@@ -217,7 +206,7 @@ export async function handleApp(deps: AppDeps, req: http.IncomingMessage, res: h
     if (!call) return json(res, 400, { error: action.usage }), true;
     try {
       const done = await deps.withConn(decodeURIComponent(token), async (conn, identity) => {
-        if (!(await findUser(conn, identity))) return false;
+        if (!(await findPerson(conn, identity))) return false;
         await call(conn);
         return true;
       });
@@ -232,14 +221,14 @@ export async function handleApp(deps: AppDeps, req: http.IncomingMessage, res: h
 
   const page = req.method === 'GET' || req.method === 'HEAD' ? PAGE.exec(route) : null;
   if (page) {
-    const [, space, project] = page;
-    const landing = space ? null : await visitorLanding(deps, req);
+    const [, project] = page;
+    const landing = project ? null : await visitorLanding(deps, req);
     if (landing) {
       res.writeHead(302, { location: landing, 'cache-control': 'no-store' });
       res.end();
       return true;
     }
-    const title = space ? `${project ? `${space}/${project}` : space} · spacehub` : 'spacehub';
+    const title = project ? `${project} · hub` : 'hub';
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': APP_CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' });
     res.end(appPage(deps.dir, title));
     return true;

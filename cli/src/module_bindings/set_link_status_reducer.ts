@@ -11,7 +11,6 @@ import {
 } from "spacetimedb";
 
 export default {
-  space: __t.string(),
   status: __t.string(),
   message: __t.string(),
   projects: __t.u32(),

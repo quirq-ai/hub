@@ -10,8 +10,10 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  project: __t.string(),
-  handle: __t.string(),
-  name: __t.string(),
-};
+export default __t.row({
+  name: __t.string().primaryKey(),
+  kind: __t.string(),
+  role: __t.string(),
+  addedBy: __t.string().name("added_by"),
+  addedAt: __t.timestamp().name("added_at"),
+});

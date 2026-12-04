@@ -34,56 +34,42 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
-import AddProjectMemberReducer from "./add_project_member_reducer";
-import AddSpaceMemberReducer from "./add_space_member_reducer";
+import AddMemberReducer from "./add_member_reducer";
 import AppendChatReducer from "./append_chat_reducer";
 import ClaimAdminReducer from "./claim_admin_reducer";
-import ConnectAgentReducer from "./connect_agent_reducer";
 import CreateAgentReducer from "./create_agent_reducer";
-import CreateOrgReducer from "./create_org_reducer";
 import CreateProjectReducer from "./create_project_reducer";
 import CreateProjectFromTemplateReducer from "./create_project_from_template_reducer";
 import DeleteAgentReducer from "./delete_agent_reducer";
-import DeleteBuilderReducer from "./delete_builder_reducer";
-import DeleteOrgReducer from "./delete_org_reducer";
+import DeletePersonReducer from "./delete_person_reducer";
 import DeleteProjectReducer from "./delete_project_reducer";
-import DisconnectAgentReducer from "./disconnect_agent_reducer";
+import EditAgentReducer from "./edit_agent_reducer";
 import EditProjectReducer from "./edit_project_reducer";
-import EditSpaceReducer from "./edit_space_reducer";
 import FinishObjectReducer from "./finish_object_reducer";
-import GithubLinkBuilderReducer from "./github_link_builder_reducer";
-import LinkSpaceReducer from "./link_space_reducer";
+import GithubLinkPersonReducer from "./github_link_person_reducer";
+import LinkGithubReducer from "./link_github_reducer";
 import PutChunkReducer from "./put_chunk_reducer";
 import PutObjectsReducer from "./put_objects_reducer";
 import RecordRefSyncReducer from "./record_ref_sync_reducer";
-import RegisterUserReducer from "./register_user_reducer";
-import RemoveProjectMemberReducer from "./remove_project_member_reducer";
-import RemoveSpaceMemberReducer from "./remove_space_member_reducer";
+import RegisterPersonReducer from "./register_person_reducer";
+import RemoveMemberReducer from "./remove_member_reducer";
 import RequestSyncReducer from "./request_sync_reducer";
 import RunnerAddReducer from "./runner_add_reducer";
 import RunnerDeleteReducer from "./runner_delete_reducer";
 import RunnerUpdateReducer from "./runner_update_reducer";
 import SetAccountsReducer from "./set_accounts_reducer";
+import SetHubReducer from "./set_hub_reducer";
 import SetLinkStatusReducer from "./set_link_status_reducer";
-import SetProjectBuilderReducer from "./set_project_builder_reducer";
-import SetSpaceGithubReducer from "./set_space_github_reducer";
 import StartChatReducer from "./start_chat_reducer";
-import OpenRepoRoomReducer from "./open_repo_room_reducer";
-import AskQuestionReducer from "./ask_question_reducer";
-import ClaimQuestionReducer from "./claim_question_reducer";
-import AnswerQuestionReducer from "./answer_question_reducer";
 import StartImportReducer from "./start_import_reducer";
-import UnlinkSpaceReducer from "./unlink_space_reducer";
+import UnlinkGithubReducer from "./unlink_github_reducer";
 import UnwatchReducer from "./unwatch_reducer";
 import UpdateImportReducer from "./update_import_reducer";
 import UpdateRefReducer from "./update_ref_reducer";
+import WatchHubReducer from "./watch_hub_reducer";
 import WatchProjectReducer from "./watch_project_reducer";
-import WatchSpaceReducer from "./watch_space_reducer";
 import WorkerAddReducer from "./worker_add_reducer";
 import WorkerUpdateReducer from "./worker_update_reducer";
-import XoLinkAgentReducer from "./xo_link_agent_reducer";
-import XoLinkGithubReducer from "./xo_link_github_reducer";
-import XoPutRecordReducer from "./xo_put_record_reducer";
 
 // Import all procedure arg schemas
 import * as AgentTokenProcedure from "./agent_token_procedure";
@@ -94,21 +80,16 @@ import ActivityRow from "./activity_table";
 import AgentRow from "./agent_table";
 import GitObjectRow from "./git_object_table";
 import GitRefRow from "./git_ref_table";
+import GithubLinkRow from "./github_link_table";
+import HubSettingRow from "./hub_setting_table";
+import MemberRow from "./member_table";
 import ObjectChunkRow from "./object_chunk_table";
+import PersonRow from "./person_table";
 import PresenceRow from "./presence_table";
 import ProjectRow from "./project_table";
-import ProjectBuilderRow from "./project_builder_table";
 import ProjectImportRow from "./project_import_table";
-import ProjectMemberRow from "./project_member_table";
 import ProjectSizeRow from "./project_size_table";
-import QuestionRow from "./question_table";
 import RefSyncRow from "./ref_sync_table";
-import SpaceRow from "./space_table";
-import SpaceAliasRow from "./space_alias_table";
-import SpaceGithubRow from "./space_github_table";
-import SpaceLinkRow from "./space_link_table";
-import SpaceRoleRow from "./space_role_table";
-import UserRow from "./user_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -183,6 +164,39 @@ const tablesSchema = __schema({
       { name: 'git_ref_key_key', constraint: 'unique', columns: ['key'] },
     ],
   }, GitRefRow),
+  githubLink: __table({
+    name: 'github_link',
+    indexes: [
+      { accessor: 'key', name: 'github_link_key_idx_btree', algorithm: 'btree', columns: [
+        'key',
+      ] },
+    ],
+    constraints: [
+      { name: 'github_link_key_key', constraint: 'unique', columns: ['key'] },
+    ],
+  }, GithubLinkRow),
+  hubSetting: __table({
+    name: 'hub_setting',
+    indexes: [
+      { accessor: 'key', name: 'hub_setting_key_idx_btree', algorithm: 'btree', columns: [
+        'key',
+      ] },
+    ],
+    constraints: [
+      { name: 'hub_setting_key_key', constraint: 'unique', columns: ['key'] },
+    ],
+  }, HubSettingRow),
+  member: __table({
+    name: 'member',
+    indexes: [
+      { accessor: 'name', name: 'member_name_idx_btree', algorithm: 'btree', columns: [
+        'name',
+      ] },
+    ],
+    constraints: [
+      { name: 'member_name_key', constraint: 'unique', columns: ['name'] },
+    ],
+  }, MemberRow),
   objectChunk: __table({
     name: 'object_chunk',
     indexes: [
@@ -202,6 +216,21 @@ const tablesSchema = __schema({
       { name: 'object_chunk_key_key', constraint: 'unique', columns: ['key'] },
     ],
   }, ObjectChunkRow),
+  person: __table({
+    name: 'person',
+    indexes: [
+      { accessor: 'identity', name: 'person_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+      { accessor: 'name', name: 'person_name_idx_btree', algorithm: 'btree', columns: [
+        'name',
+      ] },
+    ],
+    constraints: [
+      { name: 'person_identity_key', constraint: 'unique', columns: ['identity'] },
+      { name: 'person_name_key', constraint: 'unique', columns: ['name'] },
+    ],
+  }, PersonRow),
   presence: __table({
     name: 'presence',
     indexes: [
@@ -219,35 +248,18 @@ const tablesSchema = __schema({
   project: __table({
     name: 'project',
     indexes: [
-      { accessor: 'fullName', name: 'project_full_name_idx_btree', algorithm: 'btree', columns: [
-        'fullName',
-      ] },
       { accessor: 'id', name: 'project_id_idx_btree', algorithm: 'btree', columns: [
         'id',
       ] },
-      { accessor: 'owner', name: 'project_owner_idx_btree', algorithm: 'btree', columns: [
-        'owner',
+      { accessor: 'name', name: 'project_name_idx_btree', algorithm: 'btree', columns: [
+        'name',
       ] },
     ],
     constraints: [
-      { name: 'project_full_name_key', constraint: 'unique', columns: ['fullName'] },
       { name: 'project_id_key', constraint: 'unique', columns: ['id'] },
+      { name: 'project_name_key', constraint: 'unique', columns: ['name'] },
     ],
   }, ProjectRow),
-  projectBuilder: __table({
-    name: 'project_builder',
-    indexes: [
-      { accessor: 'handle', name: 'project_builder_handle_idx_btree', algorithm: 'btree', columns: [
-        'handle',
-      ] },
-      { accessor: 'projectId', name: 'project_builder_project_id_idx_btree', algorithm: 'btree', columns: [
-        'projectId',
-      ] },
-    ],
-    constraints: [
-      { name: 'project_builder_project_id_key', constraint: 'unique', columns: ['projectId'] },
-    ],
-  }, ProjectBuilderRow),
   projectImport: __table({
     name: 'project_import',
     indexes: [
@@ -259,27 +271,6 @@ const tablesSchema = __schema({
       { name: 'project_import_project_id_key', constraint: 'unique', columns: ['projectId'] },
     ],
   }, ProjectImportRow),
-  projectMember: __table({
-    name: 'project_member',
-    indexes: [
-      { accessor: 'agent', name: 'project_member_agent_idx_btree', algorithm: 'btree', columns: [
-        'agent',
-      ] },
-      { accessor: 'id', name: 'project_member_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-      { accessor: 'key', name: 'project_member_key_idx_btree', algorithm: 'btree', columns: [
-        'key',
-      ] },
-      { accessor: 'projectId', name: 'project_member_project_id_idx_btree', algorithm: 'btree', columns: [
-        'projectId',
-      ] },
-    ],
-    constraints: [
-      { name: 'project_member_id_key', constraint: 'unique', columns: ['id'] },
-      { name: 'project_member_key_key', constraint: 'unique', columns: ['key'] },
-    ],
-  }, ProjectMemberRow),
   projectSize: __table({
     name: 'project_size',
     indexes: [
@@ -291,26 +282,6 @@ const tablesSchema = __schema({
       { name: 'project_size_project_id_key', constraint: 'unique', columns: ['projectId'] },
     ],
   }, ProjectSizeRow),
-  question: __table({
-    name: 'question',
-    indexes: [
-      { accessor: 'asker', name: 'question_asker_idx_btree', algorithm: 'btree', columns: [
-        'asker',
-      ] },
-      { accessor: 'key', name: 'question_key_idx_btree', algorithm: 'btree', columns: [
-        'key',
-      ] },
-      { accessor: 'projectId', name: 'question_project_id_idx_btree', algorithm: 'btree', columns: [
-        'projectId',
-      ] },
-      { accessor: 'space', name: 'question_space_idx_btree', algorithm: 'btree', columns: [
-        'space',
-      ] },
-    ],
-    constraints: [
-      { name: 'question_key_key', constraint: 'unique', columns: ['key'] },
-    ],
-  }, QuestionRow),
   refSync: __table({
     name: 'ref_sync',
     indexes: [
@@ -325,146 +296,46 @@ const tablesSchema = __schema({
       { name: 'ref_sync_key_key', constraint: 'unique', columns: ['key'] },
     ],
   }, RefSyncRow),
-  space: __table({
-    name: 'space',
-    indexes: [
-      { accessor: 'kind', name: 'space_kind_idx_btree', algorithm: 'btree', columns: [
-        'kind',
-      ] },
-      { accessor: 'name', name: 'space_name_idx_btree', algorithm: 'btree', columns: [
-        'name',
-      ] },
-    ],
-    constraints: [
-      { name: 'space_name_key', constraint: 'unique', columns: ['name'] },
-    ],
-  }, SpaceRow),
-  spaceAlias: __table({
-    name: 'space_alias',
-    indexes: [
-      { accessor: 'name', name: 'space_alias_name_idx_btree', algorithm: 'btree', columns: [
-        'name',
-      ] },
-      { accessor: 'space', name: 'space_alias_space_idx_btree', algorithm: 'btree', columns: [
-        'space',
-      ] },
-    ],
-    constraints: [
-      { name: 'space_alias_name_key', constraint: 'unique', columns: ['name'] },
-    ],
-  }, SpaceAliasRow),
-  spaceGithub: __table({
-    name: 'space_github',
-    indexes: [
-      { accessor: 'space', name: 'space_github_space_idx_btree', algorithm: 'btree', columns: [
-        'space',
-      ] },
-    ],
-    constraints: [
-      { name: 'space_github_space_key', constraint: 'unique', columns: ['space'] },
-    ],
-  }, SpaceGithubRow),
-  spaceLink: __table({
-    name: 'space_link',
-    indexes: [
-      { accessor: 'space', name: 'space_link_space_idx_btree', algorithm: 'btree', columns: [
-        'space',
-      ] },
-    ],
-    constraints: [
-      { name: 'space_link_space_key', constraint: 'unique', columns: ['space'] },
-    ],
-  }, SpaceLinkRow),
-  spaceRole: __table({
-    name: 'space_role',
-    indexes: [
-      { accessor: 'id', name: 'space_role_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-      { accessor: 'key', name: 'space_role_key_idx_btree', algorithm: 'btree', columns: [
-        'key',
-      ] },
-      { accessor: 'member', name: 'space_role_member_idx_btree', algorithm: 'btree', columns: [
-        'member',
-      ] },
-      { accessor: 'space', name: 'space_role_space_idx_btree', algorithm: 'btree', columns: [
-        'space',
-      ] },
-    ],
-    constraints: [
-      { name: 'space_role_id_key', constraint: 'unique', columns: ['id'] },
-      { name: 'space_role_key_key', constraint: 'unique', columns: ['key'] },
-    ],
-  }, SpaceRoleRow),
-  user: __table({
-    name: 'user',
-    indexes: [
-      { accessor: 'identity', name: 'user_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-      { accessor: 'username', name: 'user_username_idx_btree', algorithm: 'btree', columns: [
-        'username',
-      ] },
-    ],
-    constraints: [
-      { name: 'user_identity_key', constraint: 'unique', columns: ['identity'] },
-      { name: 'user_username_key', constraint: 'unique', columns: ['username'] },
-    ],
-  }, UserRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
-  __reducerSchema("add_project_member", AddProjectMemberReducer),
-  __reducerSchema("add_space_member", AddSpaceMemberReducer),
-  __reducerSchema("answer_question", AnswerQuestionReducer),
-  __reducerSchema("ask_question", AskQuestionReducer),
+  __reducerSchema("add_member", AddMemberReducer),
   __reducerSchema("append_chat", AppendChatReducer),
   __reducerSchema("claim_admin", ClaimAdminReducer),
-  __reducerSchema("claim_question", ClaimQuestionReducer),
-  __reducerSchema("connect_agent", ConnectAgentReducer),
   __reducerSchema("create_agent", CreateAgentReducer),
-  __reducerSchema("create_org", CreateOrgReducer),
   __reducerSchema("create_project", CreateProjectReducer),
   __reducerSchema("create_project_from_template", CreateProjectFromTemplateReducer),
   __reducerSchema("delete_agent", DeleteAgentReducer),
-  __reducerSchema("delete_builder", DeleteBuilderReducer),
-  __reducerSchema("delete_org", DeleteOrgReducer),
+  __reducerSchema("delete_person", DeletePersonReducer),
   __reducerSchema("delete_project", DeleteProjectReducer),
-  __reducerSchema("disconnect_agent", DisconnectAgentReducer),
+  __reducerSchema("edit_agent", EditAgentReducer),
   __reducerSchema("edit_project", EditProjectReducer),
-  __reducerSchema("edit_space", EditSpaceReducer),
   __reducerSchema("finish_object", FinishObjectReducer),
-  __reducerSchema("github_link_builder", GithubLinkBuilderReducer),
-  __reducerSchema("link_space", LinkSpaceReducer),
-  __reducerSchema("open_repo_room", OpenRepoRoomReducer),
+  __reducerSchema("github_link_person", GithubLinkPersonReducer),
+  __reducerSchema("link_github", LinkGithubReducer),
   __reducerSchema("put_chunk", PutChunkReducer),
   __reducerSchema("put_objects", PutObjectsReducer),
   __reducerSchema("record_ref_sync", RecordRefSyncReducer),
-  __reducerSchema("register_user", RegisterUserReducer),
-  __reducerSchema("remove_project_member", RemoveProjectMemberReducer),
-  __reducerSchema("remove_space_member", RemoveSpaceMemberReducer),
+  __reducerSchema("register_person", RegisterPersonReducer),
+  __reducerSchema("remove_member", RemoveMemberReducer),
   __reducerSchema("request_sync", RequestSyncReducer),
   __reducerSchema("runner_add", RunnerAddReducer),
   __reducerSchema("runner_delete", RunnerDeleteReducer),
   __reducerSchema("runner_update", RunnerUpdateReducer),
   __reducerSchema("set_accounts", SetAccountsReducer),
+  __reducerSchema("set_hub", SetHubReducer),
   __reducerSchema("set_link_status", SetLinkStatusReducer),
-  __reducerSchema("set_project_builder", SetProjectBuilderReducer),
-  __reducerSchema("set_space_github", SetSpaceGithubReducer),
   __reducerSchema("start_chat", StartChatReducer),
   __reducerSchema("start_import", StartImportReducer),
-  __reducerSchema("unlink_space", UnlinkSpaceReducer),
+  __reducerSchema("unlink_github", UnlinkGithubReducer),
   __reducerSchema("unwatch", UnwatchReducer),
   __reducerSchema("update_import", UpdateImportReducer),
   __reducerSchema("update_ref", UpdateRefReducer),
+  __reducerSchema("watch_hub", WatchHubReducer),
   __reducerSchema("watch_project", WatchProjectReducer),
-  __reducerSchema("watch_space", WatchSpaceReducer),
   __reducerSchema("worker_add", WorkerAddReducer),
   __reducerSchema("worker_update", WorkerUpdateReducer),
-  __reducerSchema("xo_link_agent", XoLinkAgentReducer),
-  __reducerSchema("xo_link_github", XoLinkGithubReducer),
-  __reducerSchema("xo_put_record", XoPutRecordReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

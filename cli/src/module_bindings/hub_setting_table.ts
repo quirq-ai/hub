@@ -12,17 +12,5 @@ import {
 
 export default __t.row({
   key: __t.string().primaryKey(),
-  id: __t.string(),
-  projectId: __t.u64().name("project_id"),
-  project: __t.string(),
-  space: __t.string(),
-  conversation: __t.string(),
-  kind: __t.string(),
-  asker: __t.string(),
-  content: __t.string(),
-  status: __t.string(),
-  agent: __t.string(),
-  askedAt: __t.timestamp().name("asked_at"),
-  claimedAt: __t.timestamp().name("claimed_at"),
-  answeredAt: __t.timestamp().name("answered_at"),
+  value: __t.string(),
 });

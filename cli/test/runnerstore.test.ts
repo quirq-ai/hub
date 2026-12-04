@@ -17,7 +17,7 @@ async function behaves(store: RunnerStore) {
   assert.ok(!('sealedToken' in r), 'a Runner never carries its token');
   assert.equal(await store.sealedTokenOf('a1b2c3d4e5f6a7b8'), 'SEALED');
   assert.equal((await store.runnerAt('priya', 'https://a1b2c3d4e5f6a7b8.example'))?.id, 'a1b2c3d4e5f6a7b8');
-  await store.addWorker({ taskId: 't-1', runnerId: 'a1b2c3d4e5f6a7b8', runnerUrl: 'https://a1b2c3d4e5f6a7b8.example', launcher: 'priya', space: 'acme', project: 'site', conversation: 'Chat/general/chat.json', title: 'Fix' });
+  await store.addWorker({ taskId: 't-1', runnerId: 'a1b2c3d4e5f6a7b8', runnerUrl: 'https://a1b2c3d4e5f6a7b8.example', launcher: 'priya', project: 'site', conversation: 'Chat/general/chat.json', title: 'Fix' });
   await store.updateWorker('t-1', { status: 'done', result: { summary: 'ok', links: ['https://x/pull/1'], error: null } });
   const w = await store.getWorker('t-1');
   assert.equal(w?.status, 'done');
@@ -66,8 +66,8 @@ const server = http.createServer(async (req, res) => {
       tables.runner.push({ id, owner, name, kind, url, sealed_token, capabilities, is_default: is_default || !tables.runner.some(r => r.owner === owner), connected_at: ts, checked_at: ts });
     }
     if (m[1] === 'worker_add') {
-      const [task_id, runner_id, runner_url, launcher, space, project, conversation, title] = args;
-      tables.worker.push({ task_id, runner_id, runner_url, launcher, space, project, conversation, title, status: 'running', result: '', created_at: ts, updated_at: ts });
+      const [task_id, runner_id, runner_url, launcher, project, conversation, title] = args;
+      tables.worker.push({ task_id, runner_id, runner_url, launcher, project, conversation, title, status: 'running', result: '', created_at: ts, updated_at: ts });
     }
     if (m[1] === 'worker_update') {
       const [task_id, status, result] = args;

@@ -1,10 +1,10 @@
 // Sign up and sign in to this website with GitHub, served by the web service:
 //
 //   GET /-/login/github?next=/path    off to GitHub, to approve the hub's OAuth App
-//   GET /-/login/github/callback      back from it, signed in as that account's builder
+//   GET /-/login/github/callback      back from it, signed in as that account's person
 //
-// The same OAuth App and the same builders as the CLI's sign-in (signin.ts):
-// a GitHub account's builder is named after its login, made on the first
+// The same OAuth App and the same people as the CLI's sign-in (signin.ts):
+// a GitHub account's person is named after its login, made on the first
 // sign-in, and its hub token goes only into the HttpOnly session cookie.
 // GitHub's token (no scopes: the public profile) is used once, to ask whose
 // it is as the app, and never kept. Only the state and GitHub's code travel
@@ -83,7 +83,7 @@ export interface Returned {
   error: string | null;
 }
 
-// Back from GitHub: the builder this browser signs in as, its token, and
+// Back from GitHub: the person this browser signs in as, its token, and
 // where to go next. Every refusal is a Reply whose message the page shows.
 export async function finishSignIn(cfg: SignInConfig, back: Returned, now = Date.now()): Promise<{ username: string; token: string; next: string; created: boolean }> {
   const p = back.state ? pending.get(back.state) : undefined;
@@ -105,5 +105,5 @@ export async function finishSignIn(cfg: SignInConfig, back: Returned, now = Date
     throw new Reply(502, (err as Error).message);
   }
   const out = await signInUser(cfg, await appUser(cfg.github, cfg.app, token));
-  return { username: out.builder, token: out.token, next: p.next, created: out.created };
+  return { username: out.name, token: out.token, next: p.next, created: out.created };
 }

@@ -1,30 +1,18 @@
-// The hub refuses with "permission denied: only owners of "quirq" can do
-// this". The CLI adds who it is signed in as and who could do it instead, so
-// the refusal says where to go next.
+// The hub refuses with "permission denied: only owners of this hub can do
+// this". The CLI adds who it is signed in as and who the owners are, so the
+// refusal says where to go next.
 
-// The spaces a refusal names ("quirq", or the space of "quirq/site"), first
-// first; none when it is not a permission refusal.
-export function spacesNamed(message: string): string[] {
-  if (!/permission denied/.test(message)) return [];
-  const spaces: string[] = [];
-  for (const m of message.matchAll(/"([^"]+)"/g)) {
-    const space = m[1].split('/')[0];
-    if (space && !spaces.includes(space)) spaces.push(space);
+export function isRefusal(message: string): boolean {
+  return /permission denied/.test(message);
+}
+
+// Lines to print under the refusal. `me` is the signed-in person or agent
+// (null when the identity has no name here).
+export function permissionHelp(me: string | null, server: string, owners: string[]): string[] {
+  const lines = [me ? `you are signed in as ${me} on ${server}` : `you are not signed in on ${server} (hub auth login)`];
+  if (owners.length) {
+    lines.push(`owners of this hub: ${owners.join(', ')}`);
+    lines.push(`ask ${owners.length === 1 ? 'them' : 'one of them'} to do it, or run it signed in as an owner`);
   }
-  return spaces;
-}
-
-export interface SpaceOwners {
-  space: string;
-  owners: string[];
-}
-
-// Lines to print under the refusal. `me` is the signed-in builder (null when
-// the identity has none).
-export function permissionHelp(me: string | null, server: string, owners: SpaceOwners[]): string[] {
-  const lines = [me ? `you are signed in as ${me} on ${server}` : `you are not signed in as a builder on ${server} (spacehub auth login)`];
-  const known = owners.filter(o => o.owners.length);
-  for (const o of known) lines.push(`owners of ${o.space}: ${o.owners.join(', ')}`);
-  if (known.length) lines.push(`ask ${known.length === 1 && known[0].owners.length === 1 ? 'them' : 'one of them'} to do it, or run it signed in as an owner`);
   return lines;
 }

@@ -13,6 +13,7 @@ import {
 export default __t.row({
   name: __t.string().primaryKey(),
   identity: __t.identity(),
+  description: __t.string(),
   createdBy: __t.string().name("created_by"),
   createdAt: __t.timestamp().name("created_at"),
 });

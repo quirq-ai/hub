@@ -1,61 +1,44 @@
-// spacehub web service: the write side of the web UI. It runs next to
+// hub web service: the write side of the web UI. It runs next to
 // SpacetimeDB inside the server image, behind the same proxy, at /-/*:
 //
 //   GET/POST /-/login            sign in with an identity token
-//   GET/POST /-/signup           register a builder (new identity + name), or how to
-//                                sign up with GitHub on a hub where builders do
+//   GET/POST /-/signup           pick a name (new identity), or how to sign up with GitHub
+//                                on a hub where people do
 //   POST     /-/api/auth/github  sign up or in with a GitHub token (signin.ts), for the CLI
 //   GET      /-/login/github     sign up or in with GitHub in the browser, and its callback
 //                                (githubsignin.ts), with the hub's OAuth App
-//   GET      /-/login/xo         sign in with xo in the browser, and its callback (xosignin.ts):
-//                                the builder of the GitHub account connected to XO
 //   POST     /-/logout           forget the session
 //   GET/POST /-/new              create a project: from a template (with its goal), empty,
 //                                or imported from GitHub
-//   POST     /-/sync/<o>/<name>  pull a project's GitHub source again
-//   POST     /-/link/<space>     link a space to a GitHub account (or sync it, or unlink)
-//   GET      /-/live, /-/live.js live pages: a page's new rendering on every change (live.ts)
-//   GET      /, /<space>, /<space>/<project>, /-/app/*, /-/api/view, /-/api/me,
+//   POST     /-/sync/<project>   pull a project's GitHub source again
+//   POST     /-/link             link the hub to a GitHub account (or sync it, or unlink)
+//   GET      /, /<project>, /-/app/*, /-/api/view, /-/api/me,
 //   POST     /-/api/chat         the hub's app: open-chat's interface over the hub (app.ts)
 //   *        /-/api/runners/...  each person's own runners (Worker Protocol), and
 //   *        /-/api/workers/...  the workers launched from a chat on them (workers.ts);
 //                                tokens are sealed with SPACEHUB_SECRET_KEY
 //   *        /-/runners/agents-hub/...  "Connect Agents Hub": finds the person's Agents Hub on Launchpad
 //                                with a short XO sign-in, then the usual Connect (agentshub.ts)
-//   *        /-/api/xo/v1/...    xo.quirq.dev's store and agents (xo.ts), only
-//                                with SPACEHUB_XO_KEY set
-//   GET      /gh/<owner>/<repo>  a public GitHub repository's room: its explainer and group
-//   POST     /-/api/ask          chat, opened on the first visit; asking there (rooms.ts)
-//   POST     /-/api/explain      open a room from a GitHub URL, for the explain org's chat (rooms.ts)
 //
 // Pages are read by the module (ui.ts); this service only acts. A session is
-// the user's identity token in an HttpOnly cookie, so every action runs as
-// that user and the module's own ownership checks apply.
+// the person's identity token in an HttpOnly cookie, so every action runs as
+// that person and the module's own checks apply.
 import http from 'node:http';
-import path from 'node:path';
-import { connectTo, errorMessage, findProject, findUser, quietSdkLogs, snapshot, tables, type Conn } from './conn';
-import { configFile, githubLogin, normalizeServer } from './config';
+import { connectTo, errorMessage, findPerson, findProject, quietSdkLogs, snapshot, tables, type Conn } from './conn';
+import { githubLogin, normalizeServer } from './config';
 import { esc, PAGE_CSP, shell } from '../../module/src/style';
-import { signInButtons, signInWays, step, steps, type Hub } from '../../module/src/howto';
-import { Fail, GithubSync, githubApi, githubBuilder as builderOf, githubInfo as infoOf, mirrorProject } from './github';
-import { LiveHub } from './live';
+import { signInButtons, signInWays, type Hub } from '../../module/src/howto';
+import { Fail, GithubSync, githubApi, githubInfo as infoOf, mirrorProject } from './github';
 import { accountsSetting, handleSignIn, signInConfig } from './signin';
-import { handleXo, xoConfig } from './xo';
-import { CALLBACK_ROUTE, ConnectGithub, finishSignIn, offerFor, START_ROUTE, startSignIn, STATE_COOKIE, WAIT_SECONDS, xoSignInConfig } from './xosignin';
 import * as githubWeb from './githubsignin';
 import { appDir, handleApp } from './app';
-import { explainSpace, handleRooms } from './rooms';
-import { Reply, select } from './admin';
-import { agentSpacesOwnedBy, beginConnect, CONNECT_CALLBACK, handleWorkers } from './workers';
-import { agentsHubConfig, handleAgentsHub } from './agentshub';
+import { Reply } from './admin';
+import { beginConnect, CONNECT_CALLBACK, handleWorkers } from './workers';
+import { agentsHubConfig, CALLBACK_ROUTE, handleAgentsHub } from './agentshub';
 import { adminStore } from './runnerstore';
 import { sealKeyOrOff } from './seal';
-import { InstanceVault } from './instancevault';
-import { handleInstanceRecovery, recoveryRemote } from './instancerecovery';
-import { InstanceConnections } from './instanceconnections';
 import { hubBackupConfig, startHubBackups } from './hubbackup';
 import { activityJournalDir, startActivityJournal } from './activityjournal';
-import { SubhubRelay } from './subhubrelay';
 
 quietSdkLogs();
 
@@ -68,16 +51,11 @@ const YEAR = 60 * 60 * 24 * 365;
 // SpacetimeDB's HTTP side, where the module renders pages.
 const INTERNAL_HTTP = (process.env.SPACEHUB_INTERNAL_HTTP ?? SERVER.replace(/^ws/, 'http')).replace(/\/+$/, '');
 const GITHUB = githubApi();
-const XO = xoConfig(DB, INTERNAL_HTTP, GITHUB);
-const XO_SIGNIN = xoSignInConfig(XO);
-const LIVE = new LiveHub({ server: SERVER, db: DB, http: INTERNAL_HTTP });
 const APP_DIR = appDir();
 const githubInfo = (owner: string, repo: string) => infoOf(GITHUB, owner, repo);
-const githubBuilder = (login: string) => builderOf(GITHUB, login);
-// GitHub sign-in makes builders as the hub admin.
+// GitHub sign-in makes people as the hub admin.
 const SIGNIN = signInConfig(DB, INTERNAL_HTTP, GITHUB);
-// Spaces linked to GitHub sync as the hub admin, whose token the entrypoint
-// hands over.
+// The GitHub link syncs as the hub admin, whose token the entrypoint hands over.
 const ADMIN_TOKEN = process.env.SPACEHUB_ADMIN_TOKEN ?? '';
 // Runners and workers live in the module's private tables; without the admin token or the sealing key, connecting is off.
 // "Connect Agents Hub" (SPACEHUB_LAUNCHPAD_API): Launchpad finds the hub with a pass from a fresh XO sign-in, never
@@ -86,27 +64,18 @@ const AGENTS_HUB = (() => {
   try {
     return agentsHubConfig();
   } catch (err) {
-    process.stderr.write(`spacehub-web: Connect Agents Hub is off: ${errorMessage(err)}\n`);
+    process.stderr.write(`hub-web: Connect Agents Hub is off: ${errorMessage(err)}\n`);
     return null;
   }
 })();
 const WORKERS = { key: ADMIN_TOKEN ? sealKeyOrOff() : null, store: adminStore({ adminToken: ADMIN_TOKEN, http: INTERNAL_HTTP, db: DB }), allowLocal: process.env.SPACEHUB_RUNNER_ALLOW_LOCAL === "1", launchpad: !!AGENTS_HUB, launchpadCreatePage: AGENTS_HUB?.createPage ?? null };
-const RECOVERY_DIR = process.env.SPACEHUB_RECOVERY_DIR ?? '';
-const RECOVERY_REMOTE = recoveryRemote(process.env.SPACEHUB_RECOVERY_URL, process.env.SPACEHUB_RECOVERY_TOKEN);
-// Backups are kept off the hub: sub-hubs copy its data folder live
-// (hubdata.ts). With SPACEHUB_BACKUP_MINUTES, and no other backup source, the
-// hub also keeps backups of itself on its own disk (hubbackup.ts).
-const HUB_BACKUP = RECOVERY_DIR || RECOVERY_REMOTE ? null : hubBackupConfig(process.env, process.env.SPACEHUB_PUBLIC_URL ?? DB);
-const RECOVERY_VAULT = RECOVERY_DIR ? new InstanceVault(RECOVERY_DIR) : HUB_BACKUP?.vault ?? null;
-RECOVERY_VAULT?.initialize();
-const HUB_BACKUPS = HUB_BACKUP ? startHubBackups(HUB_BACKUP) : null;
-const RECOVERY_CONNECTIONS = new InstanceConnections(process.env.SPACEHUB_RECOVERY_STATE_DIR
-  || (process.env.SPACETIME_ROOT ? path.join(process.env.SPACETIME_ROOT, '.spacehub', 'recovery-connections') : path.join(path.dirname(configFile()), 'recovery-connections')));
-RECOVERY_CONNECTIONS.initialize();
-// Live questions to connected sub-hubs, for their pages at /subhub/<name>.
-const RECOVERY_RELAY = new SubhubRelay();
-// Explicit deployment-level delegation; org membership never grants it.
-const RECOVERY_OPERATORS = new Set((process.env.SPACEHUB_RECOVERY_OPERATORS ?? '').split(',').map(name => name.trim()).filter(Boolean));
+// With SPACEHUB_DATA_ROOT and SPACEHUB_BACKUP_MINUTES the hub keeps backups of
+// itself on its own disk (hubbackup.ts).
+const HUB_BACKUP = hubBackupConfig(process.env, process.env.SPACEHUB_PUBLIC_URL ?? DB);
+if (HUB_BACKUP) {
+  HUB_BACKUP.vault.initialize();
+  startHubBackups(HUB_BACKUP);
+}
 const SYNC = ADMIN_TOKEN
   ? new GithubSync({
       server: SERVER,
@@ -166,12 +135,6 @@ function sessionCookies(req: http.IncomingMessage, token: string, username: stri
   return [`spacehub_session=${encodeURIComponent(token)}${attrs}; HttpOnly`, `spacehub_user=${encodeURIComponent(username)}${attrs}`];
 }
 
-// The state of a sign-in with xo, sent back only to its two routes.
-function signInCookie(req: http.IncomingMessage, state: string, maxAge = WAIT_SECONDS) {
-  const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-  return `${STATE_COOKIE}=${state}; Path=${START_ROUTE}; SameSite=Lax; Max-Age=${maxAge}; HttpOnly${secure}`;
-}
-
 // The same for a sign-in with GitHub.
 function githubCookie(req: http.IncomingMessage, state: string, maxAge = githubWeb.WAIT_SECONDS) {
   const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
@@ -205,7 +168,7 @@ function localPath(next: string | null) {
 
 // ---------------------------------------------------------------- sessions
 
-async function withConn<T>(token: string | undefined, fn: (conn: Conn, identity: Parameters<typeof findUser>[1], token: string) => Promise<T>) {
+async function withConn<T>(token: string | undefined, fn: (conn: Conn, identity: Parameters<typeof findPerson>[1], token: string) => Promise<T>) {
   const { conn, identity, token: issued } = await connectTo(SERVER, DB, token);
   try {
     return await fn(conn, identity, issued);
@@ -214,79 +177,29 @@ async function withConn<T>(token: string | undefined, fn: (conn: Conn, identity:
   }
 }
 
-// The signed-in user for this request, checked against the database.
+// The signed-in person for this request, checked against the database.
 async function sessionOf(req: http.IncomingMessage): Promise<{ token: string; username: string } | null> {
   const token = cookieValue(req, 'spacehub_session');
   if (!token) return null;
   try {
-    const user = await withConn(token, (conn, identity) => findUser(conn, identity));
-    return user ? { token, username: user.username } : null;
+    const person = await withConn(token, (conn, identity) => findPerson(conn, identity));
+    return person ? { token, username: person.name } : null;
   } catch {
     return null;
   }
 }
 
-// Save chat turns as the builder; the module's push rules decide who may.
+// Save chat turns as the person; the module's push rules decide who may.
 async function appendChat(session: { token: string }, input: { project: string; conversation: string; turns: { id: string; role: string; content: string; links: { label: string; path: string }[] }[] }) {
   await withConn(session.token, conn => conn.reducers.appendChat(input));
 }
 
-// Where the signed-in builder may create projects: its personal space and
-// the spaces it belongs to.
-async function spacesOf(session: { token: string; username: string }): Promise<string[]> {
-  const others = await withConn(session.token, conn =>
-    snapshot(conn, tables.spaceRole.where(r => r.member.eq(session.username)), () =>
-      [...conn.db.spaceRole.iter()].filter(r => r.member === session.username).map(r => r.space)
-    )
-  ).catch(() => [] as string[]);
-  return [session.username, ...others.sort()];
-}
-
-// Where the builder may act: its spaces, the agents it owns through them, and the projects it collaborates on
-// ("<space>/<project>"). Agents have no space_role rows for their owners (the module's rule; agentSpacesOwnedBy).
-async function placesOf(session: { token: string; username: string }): Promise<{ spaces: string[]; projects: string[] }> {
-  const base = await spacesOf(session);
-  const agents = await withConn(session.token, async conn => {
-    const roles = await snapshot(conn, tables.spaceRole.where(r => r.member.eq(session.username)), () =>
-      [...conn.db.spaceRole.iter()].filter(r => r.member === session.username).map(r => ({ space: r.space, role: r.role }))
-    );
-    const all = await snapshot(conn, tables.space.where(s => s.kind.eq('agent')), () =>
-      [...conn.db.space.iter()].filter(s => s.kind === 'agent').map(s => ({ name: s.name, parent: s.parent }))
-    );
-    return agentSpacesOwnedBy(session.username, roles, all);
-  }).catch(() => [] as string[]);
-  const spaces = [...new Set([...base, ...agents])];
-  const projects = await withConn(session.token, async conn => {
-    const ids = await snapshot(conn, tables.projectMember.where(r => r.agent.eq(session.username)), () =>
-      [...conn.db.projectMember.iter()].filter(r => r.agent === session.username).map(r => r.projectId)
-    );
-    const names: string[] = [];
-    for (const id of ids) {
-      const row = await snapshot(conn, tables.project.where(p => p.id.eq(id)), () => [...conn.db.project.iter()].find(p => p.id === id));
-      if (row) names.push(row.fullName);
-    }
-    return names.sort();
-  }).catch(() => [] as string[]);
-  return { spaces, projects };
-}
-
-async function recoveryOperator(req: http.IncomingMessage): Promise<boolean> {
-  const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
-  if (req.headers.origin && !sameOrigin(req)) return false;
-  if (!bearer && req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return false;
-  const token = bearer ?? cookieValue(req, 'spacehub_session');
-  if (!token) return false;
-  try {
-    return await withConn(token, async (conn, identity) => {
-      const user = await findUser(conn, identity);
-      if (user && RECOVERY_OPERATORS.has(user.username)) return true;
-      // Once operators are named, only they qualify; the module's global
-      // administrator is the fallback for a hub that names none.
-      if (RECOVERY_OPERATORS.size || !ADMIN_TOKEN) return false;
-      const rows = await select({ adminToken: ADMIN_TOKEN, http: INTERNAL_HTTP, db: DB }, "SELECT value FROM hub_state WHERE key = 'admin'");
-      return rows[0]?.value === identity.toHexString();
-    });
-  } catch { return false; }
+// Whether the person is on the hub's team: members push to every project.
+async function placesOf(session: { token: string; username: string }): Promise<{ member: boolean }> {
+  const member = await withConn(session.token, conn =>
+    snapshot(conn, tables.member.where(m => m.name.eq(session.username)), () => [...conn.db.member.iter()].some(m => m.name === session.username))
+  ).catch(() => false);
+  return { member };
 }
 
 // ---------------------------------------------------------------- GitHub
@@ -311,8 +224,8 @@ interface Job {
 const queue: Job[] = [];
 let running = 0;
 
-// An import or sync of one project, as the builder who asked: the same
-// rules as linked spaces, so work done on the hub is never overwritten.
+// An import or sync of one project, as the person who asked: the same
+// rules as the GitHub link, so work done on the hub is never overwritten.
 async function runJob(job: Job) {
   await withConn(job.token, async conn => {
     const report = (status: string, message: string) =>
@@ -328,7 +241,7 @@ async function runJob(job: Job) {
     } catch (err) {
       await report('failed', errorMessage(err).slice(-500));
     }
-  }).catch(err => process.stderr.write(`spacehub-web: import of ${job.project} could not report: ${errorMessage(err)}\n`));
+  }).catch(err => process.stderr.write(`hub-web: import of ${job.project} could not report: ${errorMessage(err)}\n`));
 }
 
 function pump() {
@@ -348,9 +261,9 @@ function pump() {
 // form that takes it.
 function loginPage(viewer: string | null, hub: Hub, error = '', next = '/') {
   return page(
-    'Sign in · spacehub',
+    'Sign in · hub',
     viewer,
-    `<div class="page-title"><h1>Sign in</h1><p>${hub.github || hub.xo ? `There are no passwords here: your account is your GitHub account. Sign in with ${hub.github && hub.xo ? 'GitHub or xo' : hub.github ? 'GitHub' : 'xo'}, or once from your terminal, then paste your token.` : 'There are no passwords here. Sign in once from your terminal, then paste your token to use this site.'}</p></div>
+    `<div class="page-title"><h1>Sign in</h1><p>${hub.github ? 'There are no passwords here: your account is your GitHub account. Sign in with GitHub, or once from your terminal, then paste your token.' : 'There are no passwords here. Sign in once from your terminal, then paste your token to use this site.'}</p></div>
 ${error ? `<div class="banner err">${esc(error)}</div>` : ''}
 ${signInButtons(hub, 'Sign in', next)}
 ${signInWays(hub, true)}
@@ -358,32 +271,32 @@ ${signInWays(hub, true)}
 <form class="signin-form" method="post" action="/-/login"><input type="hidden" name="next" value="${esc(next)}">
 <label for="token">Identity token</label><textarea id="token" name="token" required spellcheck="false" autocomplete="off"></textarea>
 <p><button class="btn primary" type="submit">Sign in</button></p></form>
-${hub.accounts === 'open' ? '<p class="muted">New here? <a href="/-/signup">Register</a>.</p>' : ''}`,
+${hub.accounts === 'open' ? '<p class="muted">New here? <a href="/-/signup">Pick a name</a>.</p>' : ''}`,
     true
   );
 }
 
 function signupPage(viewer: string | null, hub: Hub, error = '', username = '') {
   return page(
-    'Register · spacehub',
+    'Sign up · hub',
     viewer,
-    `<h1><b>Register</b></h1>
-<p class="desc">Pick your builder name. It is also your personal space: your projects live at <code>&lt;name&gt;/&lt;project&gt;</code>.</p>
+    `<h1><b>Sign up</b></h1>
+<p class="desc">Pick your name on this hub. You can read every project right away; an owner adds you to the team so you can push.</p>
 ${error ? `<div class="banner err">${esc(error)}</div>` : ''}
 ${signInButtons(hub, 'Sign up', '/', 'Or pick a name')}
-<form method="post" action="/-/signup"><label for="username">Builder name <span class="muted">lowercase letters, digits and hyphens</span></label>
+<form method="post" action="/-/signup"><label for="username">Name <span class="muted">lowercase letters, digits and hyphens</span></label>
 <input type="text" id="username" name="username" value="${esc(username)}" required pattern="[a-z0-9][a-z0-9-]{0,38}" autocomplete="username">
-<p><button class="btn primary" type="submit">Register</button></p></form>
-<p class="muted">Already registered? <a href="/-/login">Sign in</a>.</p>`
+<p><button class="btn primary" type="submit">Sign up</button></p></form>
+<p class="muted">Already signed up? <a href="/-/login">Sign in</a>.</p>`
   );
 }
 
-// On a hub where builders sign up with GitHub (or xo), they do it from the terminal.
+// On a hub where people sign up with GitHub, they do it with GitHub or from the terminal.
 function terminalSignupPage(viewer: string | null, hub: Hub, error = '') {
   return page(
-    'Sign up · spacehub',
+    'Sign up · hub',
     viewer,
-    `<div class="page-title"><h1>Sign up</h1><p>${hub.github || hub.xo ? 'Your builder on this hub is your GitHub account, named after its login. There is no password: sign in the same way on any machine to get your builder back.' : 'Builders on this hub sign up from the terminal. There is no password: run the same login on any machine to get your builder back.'}</p></div>
+    `<div class="page-title"><h1>Sign up</h1><p>Your name on this hub is your GitHub login. There is no password: sign in the same way on any machine to get back in.</p></div>
 ${error ? `<div class="banner err">${esc(error)}</div>` : ''}
 ${signInButtons(hub, 'Sign up', '/')}
 ${signInWays(hub, true).replace('Paste it below.', 'Paste it at <a href="/-/login">Sign in</a> to use this site too.')}`,
@@ -391,7 +304,7 @@ ${signInWays(hub, true).replace('Paste it below.', 'Paste it at <a href="/-/logi
   );
 }
 
-// Where builders come from: "open", "github" or "xo" (unknown without the admin: open).
+// How people get a name here: "open" or "github" (unknown without the admin: open).
 async function accountsMode() {
   if (!SIGNIN) return 'open';
   try {
@@ -403,31 +316,13 @@ async function accountsMode() {
 
 // This hub as the sign-in pages describe it.
 async function hubOf(req: http.IncomingMessage): Promise<Hub> {
-  const [accounts, offer] = await Promise.all([accountsMode(), offerFor(XO_SIGNIN, callbackOf(req))]);
-  return { server: serverOf(req), host: req.headers.host ?? 'localhost', accounts, xo: offer !== null, github: !!SIGNIN?.app };
+  return { server: serverOf(req), host: req.headers.host ?? 'localhost', accounts: await accountsMode(), github: !!SIGNIN?.app };
 }
 
 // Where a sign-in sends the browser back to this hub, as the browser reached it.
-function callbackOf(req: http.IncomingMessage, route = CALLBACK_ROUTE) {
+function callbackOf(req: http.IncomingMessage, route: string) {
   const scheme = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
   return `${scheme}://${req.headers.host ?? 'localhost'}${route}`;
-}
-
-// XO has no GitHub account for this user yet: connect one there, then sign in again.
-function connectGithubPage(hub: Hub, why: ConnectGithub) {
-  const query = why.next && why.next !== '/' ? `?next=${encodeURIComponent(why.next)}` : '';
-  return page(
-    'Connect GitHub · spacehub',
-    null,
-    `<div class="page-title"><h1>Connect GitHub to XO</h1><p>Your builder on this hub is your GitHub account: signing in with xo uses the GitHub account connected to your XO account, and your XO username becomes its display name.</p></div>
-<div class="banner">${esc(why.message)}</div>
-${steps(
-  step('Connect GitHub', 'In your XO account, under connected accounts. It opens in a new tab.', `<p><a class="btn primary" href="${esc(why.url)}" target="_blank" rel="noopener noreferrer">Connect GitHub</a></p>`),
-  step('Sign in again', 'Once GitHub shows as connected there.', `<p><a class="btn" href="${esc(`${START_ROUTE}${query}`)}">Sign in with xo</a></p>`)
-)}
-${hub.github ? `<p class="muted">Or <a href="${esc(`${githubWeb.START_ROUTE}${query}`)}">sign in with GitHub</a> alone: chat, projects and workers work without XO.</p>` : ''}`,
-    true
-  );
 }
 
 // This hub's websocket address, as the browser reached it.
@@ -437,10 +332,10 @@ function serverOf(req: http.IncomingMessage) {
 }
 
 // The templates a project can start from (the module's ?templates view);
-// the built-in goal space alone when the module cannot be asked.
+// the built-in goal project alone when the module cannot be asked.
 type Template = { id: string; title: string; about: string; builtin: boolean };
 async function templatesList(): Promise<Template[]> {
-  const builtin: Template[] = [{ id: 'goal', title: 'Goal space', about: '', builtin: true }];
+  const builtin: Template[] = [{ id: 'goal', title: 'Goal project', about: '', builtin: true }];
   try {
     const response = await fetch(`${INTERNAL_HTTP}/v1/database/${encodeURIComponent(DB)}/route/api?templates`);
     if (!response.ok) return builtin;
@@ -451,10 +346,8 @@ async function templatesList(): Promise<Template[]> {
   }
 }
 
-function newPage(viewer: string, spaces: string[], templates: Template[], error = '', values: Record<string, string> = {}) {
+function newPage(viewer: string, templates: Template[], error = '', values: Record<string, string> = {}) {
   const v = (k: string) => esc(values[k] ?? '');
-  const chosen = values.space || viewer;
-  const options = spaces.map(sp => `<option value="${esc(sp)}"${sp === chosen ? ' selected' : ''}>${esc(sp)}</option>`).join('');
   const template = values.template ?? 'goal';
   const known = templates.some(t => t.id === template) || template === '';
   const choices = [
@@ -467,84 +360,47 @@ function newPage(viewer: string, spaces: string[], templates: Template[], error 
     .join('');
   const about = choices.find(c => c.id === template)?.about ?? '';
   return page(
-    'New project · spacehub',
+    'New project · hub',
     viewer,
     `<h1><b>Create a new project</b></h1>
-<p class="desc">Start a space around a goal from a template, start empty, or import a public GitHub repository with its branches, tags and history.</p>
+<p class="desc">Start a project around a goal from a template, start empty, or import a public GitHub repository with its branches, tags and history.</p>
 ${error ? `<div class="banner err">${esc(error)}</div>` : ''}
 <form method="post" action="/-/new">
-<label for="goal">Goal <span class="muted">what this space is for, in one sentence; it opens the space, above its outcomes</span></label>
+<label for="goal">Goal <span class="muted">what this project is for, in one sentence; it opens the project, above its outcomes</span></label>
 <textarea id="goal" name="goal" rows="2" maxlength="500" style="font:inherit;min-height:56px" placeholder="Ship the new site by December 1, with sign-ups working.">${v('goal')}</textarea>
 <label for="template">Start from <span class="muted">a template brings its files: SPACE.md (goal, outcomes, owners, rules, routines), channels and guides</span></label>
 <select id="template" name="template">${picker}</select>
 ${about ? `<p class="muted">${esc(about)}</p>` : ''}
 <label for="github">Or import from GitHub <span class="muted">optional, e.g. https://github.com/owner/repo; an import ignores the template</span></label>
 <input type="url" id="github" name="github" value="${v('github')}" placeholder="https://github.com/owner/repo">
-<label for="name">Space and project name <span class="muted">the name defaults to the repository's</span></label>
-<div style="display:flex;gap:8px;align-items:center"><select id="space" name="space" aria-label="Space">${options}</select><span class="muted">/</span><input type="text" id="name" name="name" value="${v('name')}" pattern="[A-Za-z0-9._-]{1,100}"></div>
+<label for="name">Project name <span class="muted">the name defaults to the repository's</span></label>
+<input type="text" id="name" name="name" value="${v('name')}" pattern="[A-Za-z0-9_][A-Za-z0-9._-]{0,99}">
 <label for="description">Description <span class="muted">optional; defaults to GitHub's</span></label>
 <input type="text" id="description" name="description" value="${v('description')}" maxlength="500">
-<label for="builder">Built by <span class="muted">optional; a GitHub user or organization (name or github.com URL). Defaults to the GitHub owner when importing, otherwise you</span></label>
-<input type="text" id="builder" name="builder" value="${v('builder')}" maxlength="100">
 <p><button class="btn primary" type="submit">Create project</button></p></form>`
   );
 }
 
 function welcomePage(username: string, token: string) {
   return page(
-    'Welcome · spacehub',
+    'Welcome · hub',
     username,
     `<h1>Welcome, <b>${esc(username)}</b></h1>
-<div class="banner ok">You are registered and signed in on this browser.</div>
+<div class="banner ok">You are signed up and signed in on this browser.</div>
 <h2>Save your identity token</h2>
-<p class="desc">This token is your login. There is no password reset, so keep it somewhere safe. Use it to sign in elsewhere, or with the CLI: <code>spacehub auth login --with-token</code>.</p>
+<p class="desc">This token is your login. There is no password reset, so keep it somewhere safe. Use it to sign in elsewhere, or with the CLI: <code>hub auth login --with-token</code>.</p>
 <code class="clone">${esc(token)}</code>
-<p><a class="btn primary" href="/-/new">Create your first project</a> <a class="btn" href="/">Go to the hub</a></p>`
+<p><a class="btn primary" href="/">Go to the hub</a></p>`
   );
 }
-
-// ---------------------------------------------------------------- rooms
-
-const ROOMS: Parameters<typeof handleRooms>[0] = {
-  space: explainSpace(),
-  canOpen: !!ADMIN_TOKEN,
-  exists: async fullName => {
-    const [space, project] = fullName.split('/');
-    const query = new URLSearchParams({ space, project });
-    return (await fetch(`${INTERNAL_HTTP}/v1/database/${encodeURIComponent(DB)}/route/api?${query}`, { signal: AbortSignal.timeout(5_000) })).ok;
-  },
-  info: async (owner, repo) => {
-    const info = await githubInfo(owner, repo);
-    return info && { owner: info.ownerLogin, repo: info.name, description: info.description, private: info.private };
-  },
-  open: input => withConn(ADMIN_TOKEN, conn => conn.reducers.openRepoRoom(input)),
-  sessionOf,
-  ask: (token, input) => withConn(token, conn => conn.reducers.askQuestion(input)),
-  page: (res, status, title, message) => {
-    send(res, status, page(`${title} · spacehub`, null, `<h1><b>${esc(title)}</b></h1><div class="banner err">${esc(message)}</div><p><a href="/">Go to the hub</a></p>`));
-  },
-};
 
 // ---------------------------------------------------------------- routes
 
 async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   const url = new URL(req.url ?? '/', 'http://local');
   const route = url.pathname;
-  // Called by xo.quirq.dev with its key, not from the site's forms.
-  if (await handleXo(XO, req, res)) return;
   // Called by the CLI with a GitHub token, not from the site's forms.
   if (await handleSignIn(SIGNIN, req, res)) return;
-  if (await handleInstanceRecovery({ vault: RECOVERY_VAULT, connections: RECOVERY_CONNECTIONS, authorize: recoveryOperator,
-    source: process.env.SPACEHUB_PUBLIC_URL ?? DB,
-    storage: RECOVERY_DIR || HUB_BACKUP?.vault.storageDir || '',
-    containers: (process.env.SPACEHUB_RECOVERY_CONTAINERS ?? '').split(',').map(name => name.trim()).filter(Boolean),
-    restoreRoot: process.env.SPACEHUB_RESTORE_ROOT ?? '',
-    remote: RECOVERY_REMOTE,
-    dataRoot: process.env.SPACEHUB_DATA_ROOT?.trim() || undefined,
-    relay: RECOVERY_RELAY,
-    hubBackups: HUB_BACKUPS,
-  }, req, res, url)) return;
-  if (LIVE.handle(req, res, url)) return;
   if (req.method === 'POST' && !sameOrigin(req)) return send(res, 403, page('Forbidden', null, '<h1>Forbidden</h1><p class="desc">This form must be sent from this site.</p>'));
   if (await handleAgentsHub(WORKERS.key ? AGENTS_HUB : null, {
     sessionOf,
@@ -555,8 +411,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     allowLocal: WORKERS.allowLocal,
   }, req, res)) return;
   if (await handleWorkers(WORKERS, { sessionOf, placesOf, appendChat, sameOrigin, callbackUrl: r => callbackOf(r, CONNECT_CALLBACK) }, req, res, url)) return;
-  if (await handleRooms(ROOMS, req, res, url)) return;
-  if (await handleApp({ dir: APP_DIR, internalHttp: INTERNAL_HTTP, db: DB, withConn, sessionOf, operator: recoveryOperator }, req, res, url)) return;
+  if (await handleApp({ dir: APP_DIR, internalHttp: INTERNAL_HTTP, db: DB, withConn, sessionOf }, req, res, url)) return;
 
   if (route === '/-/login') {
     const session = await sessionOf(req);
@@ -567,24 +422,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     if (!token) return send(res, 400, loginPage(null, await hubOf(req), 'Paste your identity token.', next));
     let username: string | null = null;
     try {
-      username = (await withConn(token, (conn, identity) => findUser(conn, identity)))?.username ?? null;
+      username = (await withConn(token, (conn, identity) => findPerson(conn, identity)))?.name ?? null;
     } catch {
       return send(res, 400, loginPage(null, await hubOf(req), 'That token is not valid on this server.', next));
     }
-    if (!username) return send(res, 400, loginPage(null, await hubOf(req), 'That identity has no builder yet. Log in from the terminal first, as above.', next));
+    if (!username) return send(res, 400, loginPage(null, await hubOf(req), 'That identity has no name here yet. Sign in from the terminal first, as above.', next));
     return redirect(res, next, sessionCookies(req, token, username));
-  }
-
-  if (route === START_ROUTE && req.method === 'GET') {
-    const next = localPath(url.searchParams.get('next'));
-    const offer = await offerFor(XO_SIGNIN, callbackOf(req));
-    if (!offer) return send(res, 404, loginPage(null, await hubOf(req), 'Sign-in with xo is not on for this hub. Sign in from the terminal below.', next));
-    try {
-      const { state, location } = startSignIn(offer, next);
-      return redirect(res, location, [signInCookie(req, state)]);
-    } catch (err) {
-      return send(res, err instanceof Reply ? err.status : 500, loginPage(null, await hubOf(req), errorMessage(err), next));
-    }
   }
 
   if (route === githubWeb.START_ROUTE && req.method === 'GET') {
@@ -606,32 +449,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
       if (!SIGNIN) throw new Reply(404, 'Sign-in with GitHub is not set up on this hub.');
       const q = url.searchParams;
       const out = await githubWeb.finishSignIn(SIGNIN, { state: q.get('state'), cookie: cookieValue(req, githubWeb.STATE_COOKIE), code: q.get('code'), error: q.get('error') });
-      const username = (await withConn(out.token, (conn, identity) => findUser(conn, identity)))?.username;
-      if (username !== out.username) throw new Reply(502, `The builder ${out.username} cannot sign in on this hub.`);
+      const username = (await withConn(out.token, (conn, identity) => findPerson(conn, identity)))?.name;
+      if (username !== out.username) throw new Reply(502, `${out.username} cannot sign in on this hub.`);
       return redirect(res, out.next, [...sessionCookies(req, out.token, username), spent], quiet);
     } catch (err) {
       const status = err instanceof Reply ? err.status : 500;
-      if (!(err instanceof Reply)) process.stderr.write(`spacehub-web: sign-in with GitHub: ${errorMessage(err)}\n`);
+      if (!(err instanceof Reply)) process.stderr.write(`hub-web: sign-in with GitHub: ${errorMessage(err)}\n`);
       return send(res, status, loginPage(null, await hubOf(req), err instanceof Reply ? err.message : 'Sign-in with GitHub failed. Try again.'), { ...quiet, 'set-cookie': spent });
-    }
-  }
-
-  if (route === CALLBACK_ROUTE && req.method === 'GET') {
-    // The URL holds a one-time code: it goes to no other page, and the state cookie is spent.
-    const quiet = { 'referrer-policy': 'no-referrer' };
-    const spent = signInCookie(req, '', 0);
-    try {
-      if (!XO_SIGNIN) throw new Reply(404, 'Sign-in with xo is not on for this hub.');
-      const q = url.searchParams;
-      const out = await finishSignIn(XO_SIGNIN, { state: q.get('state'), cookie: cookieValue(req, STATE_COOKIE), code: q.get('code'), error: q.get('error') });
-      const username = (await withConn(out.token, (conn, identity) => findUser(conn, identity)))?.username;
-      if (username !== out.username) throw new Reply(502, `The builder ${out.username} cannot sign in on this hub.`);
-      return redirect(res, out.next, [...sessionCookies(req, out.token, username), spent], quiet);
-    } catch (err) {
-      if (err instanceof ConnectGithub) return send(res, 409, connectGithubPage(await hubOf(req), err), { ...quiet, 'set-cookie': spent });
-      const status = err instanceof Reply ? err.status : 500;
-      if (!(err instanceof Reply)) process.stderr.write(`spacehub-web: sign-in with xo: ${errorMessage(err)}\n`);
-      return send(res, status, loginPage(null, await hubOf(req), err instanceof Reply ? err.message : 'Sign-in with xo failed. Try again.'), { ...quiet, 'set-cookie': spent });
     }
   }
 
@@ -639,7 +463,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const session = await sessionOf(req);
     const hub = await hubOf(req);
     if (hub.accounts !== 'open') {
-      const error = req.method === 'POST' ? 'Builders on this hub sign up from the terminal.' : '';
+      const error = req.method === 'POST' ? 'People on this hub sign up with GitHub.' : '';
       return send(res, error ? 400 : 200, terminalSignupPage(session?.username ?? null, hub, error));
     }
     if (req.method === 'GET') return send(res, 200, signupPage(session?.username ?? null, hub));
@@ -648,7 +472,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     if (!USERNAME.test(username)) return send(res, 400, signupPage(null, hub, 'Use 1 to 39 lowercase letters, digits or inner hyphens.', username));
     try {
       const token = await withConn(undefined, async (conn, _identity, issued) => {
-        await conn.reducers.registerUser({ username });
+        await conn.reducers.registerPerson({ name: username });
         return issued;
       });
       return send(res, 200, welcomePage(username, token), { 'set-cookie': sessionCookies(req, token, username) });
@@ -665,58 +489,46 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const session = await sessionOf(req);
     // Keep ?template= through sign-in, so "Use this template" still picks it.
     if (!session) return redirect(res, `/-/login?next=${encodeURIComponent('/-/new' + url.search)}`);
-    const spaces = await spacesOf(session);
     const templates = await templatesList();
     if (req.method === 'GET') {
       const template = url.searchParams.get('template');
-      return send(res, 200, newPage(session.username, spaces, templates, '', template === null ? {} : { template }));
+      return send(res, 200, newPage(session.username, templates, '', template === null ? {} : { template }));
     }
     const form = await readForm(req);
-    const values = Object.fromEntries(['github', 'space', 'name', 'description', 'builder', 'template', 'goal'].map(k => [k, (form.get(k) ?? '').trim()]));
+    const values = Object.fromEntries(['github', 'name', 'description', 'template', 'goal'].map(k => [k, (form.get(k) ?? '').trim()]));
     try {
       const source = values.github ? parseGithub(values.github) : null;
       if (values.github && !source) throw new Fail('Use a GitHub repository URL like https://github.com/owner/repo.');
       const name = (values.name || source?.repo || '').replace(/\.git$/, '');
-      if (!PROJECT_NAME.test(name)) throw new Fail('Pick a project name: letters, digits, ".", "_" and "-".');
-      const owner = values.space || session.username;
-      if (!spaces.includes(owner)) throw new Fail(`You cannot create projects in "${owner}".`);
+      if (!PROJECT_NAME.test(name) || name.startsWith('.') || name.startsWith('-')) throw new Fail('Pick a project name: letters, digits, ".", "_" and "-".');
       let description = values.description;
-      let builder: { handle: string; name: string } | null = null;
-      if (values.builder) {
-        const login = githubLogin(values.builder);
-        if (!login) throw new Fail('Built by must be a GitHub user or organization, like anthropics or https://github.com/anthropics.');
-        builder = await githubBuilder(login);
-      }
       if (source) {
         const info = await githubInfo(source.owner, source.repo);
         if (info?.private) throw new Fail('Only public GitHub repositories can be imported.');
         if (info && info.sizeKb > MAX_IMPORT_MB * 1024) throw new Fail(`That repository is about ${Math.round(info.sizeKb / 1024)} MB; this server imports up to ${MAX_IMPORT_MB} MB.`);
         description ||= info?.description ?? '';
-        builder ??= await githubBuilder(info?.ownerLogin ?? source.owner);
       }
-      const project = `${owner}/${name}`;
       await withConn(session.token, async conn => {
-        if (!source && values.template) await conn.reducers.createProjectFromTemplate({ space: owner, name, description, template: values.template, goal: values.goal });
-        else await conn.reducers.createProject({ space: owner, name, description });
-        if (builder) await conn.reducers.setProjectBuilder({ project, ...builder });
-        if (source) await conn.reducers.startImport({ project, source: source.url });
+        if (!source && values.template) await conn.reducers.createProjectFromTemplate({ name, description, template: values.template === 'goal' ? '' : values.template, goal: values.goal });
+        else await conn.reducers.createProject({ name, description });
+        if (source) await conn.reducers.startImport({ project: name, source: source.url });
       });
       if (source) {
-        queue.push({ token: session.token, project, source: source.url, sync: false });
+        queue.push({ token: session.token, project: name, source: source.url, sync: false });
         pump();
       }
-      return redirect(res, `/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+      return redirect(res, `/${encodeURIComponent(name)}`);
     } catch (err) {
-      return send(res, 400, newPage(session.username, spaces, templates, errorMessage(err), values));
+      return send(res, 400, newPage(session.username, templates, errorMessage(err), values));
     }
   }
 
-  const sync = /^\/-\/sync\/([^/]+)\/([^/]+)$/.exec(route);
+  const sync = /^\/-\/sync\/([^/]+)$/.exec(route);
   if (sync && req.method === 'POST') {
     const session = await sessionOf(req);
     if (!session) return redirect(res, `/-/login?next=${encodeURIComponent(route)}`);
-    const project = `${decodeURIComponent(sync[1])}/${decodeURIComponent(sync[2])}`;
-    const back = `/${sync[1]}/${sync[2]}`;
+    const project = decodeURIComponent(sync[1]);
+    const back = `/${sync[1]}`;
     try {
       const source = await withConn(session.token, async conn => {
         const sp = await findProject(conn, project);
@@ -726,66 +538,54 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
         );
         if (!row) throw new Fail(`${project} was not imported from GitHub.`);
         await conn.reducers.startImport({ project, source: row.source });
-        // Projects imported before builders existed get theirs on first sync.
-        const credited = await snapshot(conn, tables.projectBuilder.where(r => r.projectId.eq(sp.id)), () =>
-          [...conn.db.projectBuilder.iter()].some(r => r.projectId === sp.id)
-        );
-        const owner = /^https:\/\/github\.com\/([^/]+)\//.exec(row.source)?.[1];
-        if (!credited && owner) {
-          await githubBuilder(owner)
-            .then(b => conn.reducers.setProjectBuilder({ project, ...b }))
-            .catch(() => undefined);
-        }
         return row.source;
       });
       queue.push({ token: session.token, project, source, sync: true });
       pump();
       return redirect(res, back);
     } catch (err) {
-      return send(res, 400, page('Sync failed · spacehub', session.username, `<h1><b>Sync failed</b></h1><div class="banner err">${esc(errorMessage(err))}</div><p><a href="${esc(back)}">Back to ${esc(project)}</a></p>`));
+      return send(res, 400, page('Sync failed · hub', session.username, `<h1><b>Sync failed</b></h1><div class="banner err">${esc(errorMessage(err))}</div><p><a href="${esc(back)}">Back to ${esc(project)}</a></p>`));
     }
   }
 
-  // A space's GitHub link: link (with a source), sync now, or unlink.
-  const link = /^\/-\/link\/([^/]+)$/.exec(route);
-  if (link && req.method === 'POST') {
+  // The hub's GitHub link: link (with a source), sync now, or unlink.
+  if (route === '/-/link' && req.method === 'POST') {
     const session = await sessionOf(req);
-    if (!session) return redirect(res, `/-/login?next=${encodeURIComponent(`/${link[1]}`)}`);
-    const space = decodeURIComponent(link[1]);
+    if (!session) return redirect(res, '/-/login?next=/');
     const form = await readForm(req);
     const action = form.get('action') ?? 'link';
     try {
       await withConn(session.token, async conn => {
-        if (action === 'sync') await conn.reducers.requestSync({ space });
-        else if (action === 'unlink') await conn.reducers.unlinkSpace({ space });
+        if (action === 'sync') await conn.reducers.requestSync({});
+        else if (action === 'unlink') await conn.reducers.unlinkGithub({});
         else {
           const login = githubLogin((form.get('source') ?? '').trim());
           if (!login) throw new Fail('Link a GitHub user or organization, like anthropics or https://github.com/anthropics.');
-          await conn.reducers.linkSpace({ space, source: `https://github.com/${login}` });
+          await conn.reducers.linkGithub({ source: `https://github.com/${login}` });
         }
       });
-      return redirect(res, `/${link[1]}`);
+      return redirect(res, '/');
     } catch (err) {
-      return send(res, 400, page('GitHub link · spacehub', session.username, `<h1><b>Could not change the GitHub link</b></h1><div class="banner err">${esc(errorMessage(err))}</div><p><a href="/${esc(link[1])}">Back to ${esc(space)}</a></p>`));
+      return send(res, 400, page('GitHub link · hub', session.username, `<h1><b>Could not change the GitHub link</b></h1><div class="banner err">${esc(errorMessage(err))}</div><p><a href="/">Back to the hub</a></p>`));
     }
   }
 
-  return send(res, 404, page('Not found · spacehub', null, '<h1>Not found</h1>'));
+  return send(res, 404, page('Not found · hub', null, '<h1>Not found</h1>'));
 }
 
 http
   .createServer((req, res) => {
     handle(req, res).catch(err => {
-      process.stderr.write(`spacehub-web: ${errorMessage(err)}\n`);
-      if (!res.headersSent) send(res, err instanceof Fail ? 400 : 500, page('Error · spacehub', null, `<h1>Something went wrong</h1><div class="banner err">${esc(errorMessage(err))}</div>`));
+      process.stderr.write(`hub-web: ${errorMessage(err)}\n`);
+      if (!res.headersSent) send(res, err instanceof Fail ? 400 : 500, page('Error · hub', null, `<h1>Something went wrong</h1><div class="banner err">${esc(errorMessage(err))}</div>`));
       else res.end();
     });
   })
-  .listen(PORT, '127.0.0.1', () => process.stderr.write(`spacehub-web: listening on 127.0.0.1:${PORT} (database ${DB} at ${SERVER})${XO ? ', xo API on' : ''}\n`));
-LIVE.start();
+  .listen(PORT, '127.0.0.1', () => process.stderr.write(`hub-web: listening on 127.0.0.1:${PORT} (database ${DB} at ${SERVER})\n`));
 if (SYNC) SYNC.start();
+else process.stderr.write('hub-web: no SPACEHUB_ADMIN_TOKEN, so the GitHub link is not synced\n');
 // Every activity row, also on the hub's disk, append-only (activityjournal.ts).
-const ACTIVITY_DIR = RECOVERY_DIR || RECOVERY_REMOTE ? null : activityJournalDir();
+const ACTIVITY_DIR = activityJournalDir();
 if (ACTIVITY_DIR) {
   startActivityJournal(ACTIVITY_DIR, async () => {
     const { conn } = await connectTo(SERVER, DB, undefined, { reconnect: true });
@@ -800,4 +600,3 @@ if (ACTIVITY_DIR) {
     });
   });
 }
-else process.stderr.write('spacehub-web: no SPACEHUB_ADMIN_TOKEN, so spaces linked to GitHub are not synced\n');

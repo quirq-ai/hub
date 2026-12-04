@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { accountCheck, binDir, findOnPath, hubCheck, pathCheck, pathFix, reinstallCommand, REINSTALL, report, restartCheck, shellRc } from '../src/doctor.ts';
 import { UPDATE_COMMAND_WINDOWS } from '../src/compat.ts';
-import { permissionHelp, spacesNamed } from '../src/permission.ts';
+import { permissionHelp, isRefusal } from '../src/permission.ts';
 
 const root = path.join(import.meta.dirname, '../..');
 
@@ -117,14 +117,12 @@ test('the hub check shows both protocols, or why it failed', () => {
   assert.equal(hubCheck('wss://h', 1, null, null).level, 'ok');
 });
 
-test('the account check names the builder and its roles', () => {
-  assert.deepEqual(accountCheck('wss://h', false, null).fix, ['spacehub auth login']);
+test('the account check names the person and their role', () => {
+  assert.deepEqual(accountCheck('wss://h', false, null).fix, ['hub auth login']);
   assert.equal(accountCheck('wss://h', true, null).level, 'warn');
-  assert.equal(accountCheck('wss://h', true, { builder: null, owner: [], member: [] }).level, 'fail');
-  assert.equal(
-    accountCheck('wss://h', true, { builder: 'quirq-gates', owner: ['quirq-gates'], member: ['quirq'] }).text,
-    'signed in as quirq-gates: owner of quirq-gates; member of quirq'
-  );
+  assert.equal(accountCheck('wss://h', true, { name: null, role: '' }).level, 'fail');
+  assert.equal(accountCheck('wss://h', true, { name: 'ada', role: '' }).level, 'warn');
+  assert.equal(accountCheck('wss://h', true, { name: 'ada', role: 'owner' }).text, 'signed in as ada, an owner');
 });
 
 test('the report lines up the checks and their fixes, and sums up', () => {
@@ -137,21 +135,16 @@ test('the report lines up the checks and their fixes, and sums up', () => {
   assert.ok(report([{ name: 'CLI', level: 'warn', text: '' }]).endsWith('works, with a warning to look at'));
 });
 
-test('a permission refusal names its spaces; other errors name none', () => {
-  assert.deepEqual(spacesNamed('permission denied: only owners of "quirq" can do this'), ['quirq']);
-  assert.deepEqual(spacesNamed('permission denied: only owners of "quirq" can change "quirq/site"'), ['quirq']);
-  assert.deepEqual(spacesNamed('permission denied: only owners of "gates" or "quirq" disconnect them'), ['gates', 'quirq']);
-  assert.deepEqual(spacesNamed('no space "quirq"'), []);
-});
-
-test('the help under a refusal says who is signed in and who can do it', () => {
-  assert.deepEqual(permissionHelp('quirq-gates', 'wss://hub.quirq.dev', [{ space: 'quirq', owners: ['sharmasuraj0123'] }]), [
-    'you are signed in as quirq-gates on wss://hub.quirq.dev',
-    'owners of quirq: sharmasuraj0123',
+test('a refusal says who is signed in and who the owners are', () => {
+  assert.ok(isRefusal('permission denied: only owners of this hub can do this'));
+  assert.ok(!isRefusal('no project "site"'));
+  assert.deepEqual(permissionHelp('ada', 'wss://hub.quirq.dev', ['suraj']), [
+    'you are signed in as ada on wss://hub.quirq.dev',
+    'owners of this hub: suraj',
     'ask them to do it, or run it signed in as an owner',
   ]);
-  assert.deepEqual(permissionHelp('x', 'wss://h', [{ space: 'a', owners: ['b', 'c'] }]).at(-1), 'ask one of them to do it, or run it signed in as an owner');
-  assert.deepEqual(permissionHelp(null, 'wss://h', [{ space: 'gone', owners: [] }]), ['you are not signed in as a builder on wss://h (spacehub auth login)']);
+  assert.deepEqual(permissionHelp('x', 'wss://h', ['b', 'c']).at(-1), 'ask one of them to do it, or run it signed in as an owner');
+  assert.deepEqual(permissionHelp(null, 'wss://h', []), ['you are not signed in on wss://h (hub auth login)']);
 });
 
 // install-cli.sh against a stand-in npm that "installs" into the prefix.

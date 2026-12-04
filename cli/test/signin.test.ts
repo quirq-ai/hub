@@ -72,7 +72,7 @@ function fakeGithub() {
   });
 }
 
-// SpacetimeDB: hub_state's accounts, github_account rows, the reducer, /v1/identity.
+// SpacetimeDB: hub_setting's accounts, github_account rows, the reducer, /v1/identity.
 function fakeDb(taken: string[] = []) {
   const accounts: { value: string | null } = { value: null };
   const builders = new Map<number, { username: string; token: string }>();
@@ -87,11 +87,11 @@ function fakeDb(taken: string[] = []) {
       res.end(JSON.stringify([{ schema: { elements: names.map(n => ({ name: { some: n } })) }, rows }]));
     if (req.url === '/v1/identity') return res.end(JSON.stringify({ identity: `${++identities}`.padStart(64, '0'), token: `hub-${identities}` }));
     if (req.url === '/v1/database/spacehub/sql') {
-      if (body.includes('FROM hub_state')) return table(['value'], accounts.value ? [[accounts.value]] : []);
+      if (body.includes('FROM hub_setting')) return table(['value'], accounts.value ? [[accounts.value]] : []);
       const b = builders.get(Number(/github_id = (\d+)$/.exec(body)![1]));
-      return table(['username', 'token'], b ? [[b.username, b.token]] : []);
+      return table(['name', 'token'], b ? [[b.username, b.token]] : []);
     }
-    if (req.url === '/v1/database/spacehub/call/github_link_builder') {
+    if (req.url === '/v1/database/spacehub/call/github_link_person') {
       const [id, login, , token] = JSON.parse(body);
       const name = login.toLowerCase();
       if (taken.includes(name)) return res.writeHead(530).end(`the name "${name}" is taken`);
@@ -138,8 +138,8 @@ async function setup(opts: { taken?: string[]; cfg?: boolean; app?: SignInConfig
 test('the first sign-in makes the builder; later ones get the same token back', async () => {
   const { db, signIn, close } = await setup();
   try {
-    assert.deepEqual(await signIn('gh-octo'), { status: 200, body: { builder: 'octocat', token: 'hub-1', created: true } });
-    assert.deepEqual(await signIn('gh-octo'), { status: 200, body: { builder: 'octocat', token: 'hub-1', created: false } });
+    assert.deepEqual(await signIn('gh-octo'), { status: 200, body: { name: 'octocat', token: 'hub-1', created: true } });
+    assert.deepEqual(await signIn('gh-octo'), { status: 200, body: { name: 'octocat', token: 'hub-1', created: false } });
     assert.equal(db.identities(), 1);
     // The GitHub token never reaches the database.
     assert.ok(db.seen.every(line => !line.includes('gh-octo')));
@@ -164,16 +164,12 @@ test('only a GitHub user account with a valid token signs in', async () => {
   }
 });
 
-test('a name taken on the hub, or builders from xo, refuse the sign-up', async () => {
-  const { db, signIn, close } = await setup({ taken: ['hubot'] });
+test('a name taken on the hub refuses the sign-up', async () => {
+  const { signIn, close } = await setup({ taken: ['hubot'] });
   try {
     const taken = await signIn('gh-hubot');
     assert.equal(taken.status, 409);
     assert.match(String(taken.body.error), /cannot sign up hubot: the name "hubot" is taken/);
-    db.accounts.value = 'xo';
-    const xo = await signIn('gh-octo');
-    assert.equal(xo.status, 403);
-    assert.match(String(xo.body.error), /made by xo/);
   } finally {
     close();
   }
@@ -218,7 +214,7 @@ test('with an OAuth App the hub runs the device flow, and the token never leaves
     assert.equal(device.polls, 1);
     device.next = { access_token: 'app-octo' };
     skipDeviceWaits();
-    assert.deepEqual(await poll(session), { status: 200, body: { status: 'done', builder: 'octocat', token: 'hub-1', created: true } });
+    assert.deepEqual(await poll(session), { status: 200, body: { status: 'done', name: 'octocat', token: 'hub-1', created: true } });
     // Done once: the session is gone.
     assert.equal((await poll(session)).status, 410);
     assert.ok(db.seen.every(line => !line.includes('app-octo') && !line.includes(APP.clientSecret)));

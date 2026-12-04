@@ -1,13 +1,13 @@
 // Where a visitor who is not signed in lands from the hub's own address (/):
-// the space or project SPACEHUB_VISITOR_HOME names, by default quirq/quirq,
-// once it is on this hub; "off" keeps the hub's home page for everyone.
-// Signed in, / is the hub's home page as before.
+// the project SPACEHUB_VISITOR_HOME names, once it is on this hub. Unset or
+// "off" keeps the hub's home page for everyone. Signed in, / is always the
+// hub's home page.
 import type http from 'node:http';
 
 export function visitorHome(env: NodeJS.ProcessEnv = process.env): string | null {
-  const place = (env.SPACEHUB_VISITOR_HOME ?? 'quirq/quirq').trim();
-  if (place === 'off' || /\/\.{1,2}$/.test(place)) return null;
-  return /^[a-z0-9][a-z0-9-]{0,38}(?:\/[A-Za-z0-9_.-]{1,100})?$/.test(place) ? place : null;
+  const place = (env.SPACEHUB_VISITOR_HOME ?? '').trim();
+  if (!place || place === 'off' || /^\.{1,2}$/.test(place)) return null;
+  return /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/.test(place) ? place : null;
 }
 
 // Whether the place is on this hub, asked of the module at most once a
@@ -16,10 +16,9 @@ let known: { place: string; until: number; there: boolean } | null = null;
 
 async function there(deps: { internalHttp: string; db: string }, place: string, now: number): Promise<boolean> {
   if (known?.place === place && known.until > now) return known.there;
-  const [space, project = ''] = place.split('/');
   let found = false;
   try {
-    const query = new URLSearchParams({ space, project });
+    const query = new URLSearchParams({ project: place });
     found = (await fetch(`${deps.internalHttp}/v1/database/${encodeURIComponent(deps.db)}/route/api?${query}`, { signal: AbortSignal.timeout(5_000) })).ok;
   } catch {
     found = false;

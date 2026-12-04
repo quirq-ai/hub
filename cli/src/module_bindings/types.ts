@@ -15,7 +15,7 @@ export const Activity = __t.object("Activity", {
   at: __t.timestamp(),
   projectId: __t.u64(),
   path: __t.string(),
-  agent: __t.string(),
+  who: __t.string(),
   kind: __t.string(),
   subject: __t.string(),
   oid: __t.string(),
@@ -27,6 +27,7 @@ export type Activity = __Infer<typeof Activity>;
 export const Agent = __t.object("Agent", {
   name: __t.string(),
   identity: __t.identity(),
+  description: __t.string(),
   createdBy: __t.string(),
   createdAt: __t.timestamp(),
 });
@@ -87,18 +88,45 @@ export type GitRef = __Infer<typeof GitRef>;
 export const GithubAccount = __t.object("GithubAccount", {
   githubId: __t.u64(),
   login: __t.string(),
-  username: __t.string(),
+  name: __t.string(),
   identity: __t.identity(),
   token: __t.string(),
   createdAt: __t.timestamp(),
 });
 export type GithubAccount = __Infer<typeof GithubAccount>;
 
-export const HubState = __t.object("HubState", {
+export const GithubLink = __t.object("GithubLink", {
+  key: __t.string(),
+  source: __t.string(),
+  status: __t.string(),
+  message: __t.string(),
+  requestedAt: __t.timestamp(),
+  updatedAt: __t.timestamp(),
+  syncedAt: __t.timestamp(),
+  projects: __t.u32(),
+});
+export type GithubLink = __Infer<typeof GithubLink>;
+
+export const HubSecret = __t.object("HubSecret", {
   key: __t.string(),
   value: __t.string(),
 });
-export type HubState = __Infer<typeof HubState>;
+export type HubSecret = __Infer<typeof HubSecret>;
+
+export const HubSetting = __t.object("HubSetting", {
+  key: __t.string(),
+  value: __t.string(),
+});
+export type HubSetting = __Infer<typeof HubSetting>;
+
+export const Member = __t.object("Member", {
+  name: __t.string(),
+  kind: __t.string(),
+  role: __t.string(),
+  addedBy: __t.string(),
+  addedAt: __t.timestamp(),
+});
+export type Member = __Infer<typeof Member>;
 
 export const ObjectChunk = __t.object("ObjectChunk", {
   id: __t.u64(),
@@ -117,41 +145,37 @@ export const ObjectIn = __t.object("ObjectIn", {
 });
 export type ObjectIn = __Infer<typeof ObjectIn>;
 
+export const Person = __t.object("Person", {
+  identity: __t.identity(),
+  name: __t.string(),
+  createdAt: __t.timestamp(),
+});
+export type Person = __Infer<typeof Person>;
+
 export const Presence = __t.object("Presence", {
   connectionId: __t.connectionId(),
   projectId: __t.u64(),
-  agent: __t.string(),
+  who: __t.string(),
   mode: __t.string(),
   branch: __t.string(),
   since: __t.timestamp(),
   seenAt: __t.timestamp(),
-  space: __t.string(),
   host: __t.string(),
 });
 export type Presence = __Infer<typeof Presence>;
 
 export const Project = __t.object("Project", {
   id: __t.u64(),
-  fullName: __t.string(),
-  owner: __t.string(),
-  ownerIdentity: __t.identity(),
   name: __t.string(),
   description: __t.string(),
   defaultBranch: __t.string(),
   objectCount: __t.u64(),
   objectPos: __t.u64(),
+  createdBy: __t.string(),
   createdAt: __t.timestamp(),
   pushedAt: __t.timestamp(),
 });
 export type Project = __Infer<typeof Project>;
-
-export const ProjectBuilder = __t.object("ProjectBuilder", {
-  projectId: __t.u64(),
-  handle: __t.string(),
-  name: __t.string(),
-  url: __t.string(),
-});
-export type ProjectBuilder = __Infer<typeof ProjectBuilder>;
 
 export const ProjectImport = __t.object("ProjectImport", {
   projectId: __t.u64(),
@@ -162,16 +186,6 @@ export const ProjectImport = __t.object("ProjectImport", {
   updatedAt: __t.timestamp(),
 });
 export type ProjectImport = __Infer<typeof ProjectImport>;
-
-export const ProjectMember = __t.object("ProjectMember", {
-  id: __t.u64(),
-  key: __t.string(),
-  projectId: __t.u64(),
-  agent: __t.string(),
-  addedBy: __t.string(),
-  addedAt: __t.timestamp(),
-});
-export type ProjectMember = __Infer<typeof ProjectMember>;
 
 export const ProjectSize = __t.object("ProjectSize", {
   projectId: __t.u64(),
@@ -210,86 +224,11 @@ export const Runner = __t.object("Runner", {
 });
 export type Runner = __Infer<typeof Runner>;
 
-export const Space = __t.object("Space", {
-  name: __t.string(),
-  kind: __t.string(),
-  displayName: __t.string(),
-  description: __t.string(),
-  parent: __t.string(),
-  createdBy: __t.string(),
-  createdAt: __t.timestamp(),
-});
-export type Space = __Infer<typeof Space>;
-
-export const SpaceAlias = __t.object("SpaceAlias", {
-  name: __t.string(),
-  space: __t.string(),
-  createdAt: __t.timestamp(),
-});
-export type SpaceAlias = __Infer<typeof SpaceAlias>;
-
-export const SpaceGithub = __t.object("SpaceGithub", {
-  space: __t.string(),
-  login: __t.string(),
-  setBy: __t.string(),
-  setAt: __t.timestamp(),
-});
-export type SpaceGithub = __Infer<typeof SpaceGithub>;
-
-export const SpaceLink = __t.object("SpaceLink", {
-  space: __t.string(),
-  source: __t.string(),
-  status: __t.string(),
-  message: __t.string(),
-  requestedAt: __t.timestamp(),
-  updatedAt: __t.timestamp(),
-  syncedAt: __t.timestamp(),
-  projects: __t.u32(),
-});
-export type SpaceLink = __Infer<typeof SpaceLink>;
-
-export const Question = __t.object("Question", {
-  key: __t.string(),
-  id: __t.string(),
-  projectId: __t.u64(),
-  project: __t.string(),
-  space: __t.string(),
-  conversation: __t.string(),
-  kind: __t.string(),
-  asker: __t.string(),
-  content: __t.string(),
-  status: __t.string(),
-  agent: __t.string(),
-  askedAt: __t.timestamp(),
-  claimedAt: __t.timestamp(),
-  answeredAt: __t.timestamp(),
-});
-export type Question = __Infer<typeof Question>;
-
-export const SpaceRole = __t.object("SpaceRole", {
-  id: __t.u64(),
-  key: __t.string(),
-  space: __t.string(),
-  member: __t.string(),
-  role: __t.string(),
-  addedBy: __t.string(),
-  addedAt: __t.timestamp(),
-});
-export type SpaceRole = __Infer<typeof SpaceRole>;
-
-export const User = __t.object("User", {
-  identity: __t.identity(),
-  username: __t.string(),
-  createdAt: __t.timestamp(),
-});
-export type User = __Infer<typeof User>;
-
 export const Worker = __t.object("Worker", {
   taskId: __t.string(),
   runnerId: __t.string(),
   runnerUrl: __t.string(),
   launcher: __t.string(),
-  space: __t.string(),
   project: __t.string(),
   conversation: __t.string(),
   title: __t.string(),
@@ -299,31 +238,4 @@ export const Worker = __t.object("Worker", {
   updatedAt: __t.timestamp(),
 });
 export type Worker = __Infer<typeof Worker>;
-
-export const XoAgent = __t.object("XoAgent", {
-  subject: __t.string(),
-  username: __t.string(),
-  identity: __t.identity(),
-  token: __t.string(),
-  createdAt: __t.timestamp(),
-});
-export type XoAgent = __Infer<typeof XoAgent>;
-
-export const XoLink = __t.object("XoLink", {
-  subject: __t.string(),
-  githubId: __t.u64(),
-  username: __t.string(),
-  xoName: __t.string(),
-  linkedAt: __t.timestamp(),
-  updatedAt: __t.timestamp(),
-});
-export type XoLink = __Infer<typeof XoLink>;
-
-export const XoRecord = __t.object("XoRecord", {
-  subject: __t.string(),
-  doc: __t.string(),
-  version: __t.u64(),
-  updatedAt: __t.timestamp(),
-});
-export type XoRecord = __Infer<typeof XoRecord>;
 

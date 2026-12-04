@@ -1,6 +1,6 @@
 // Workers on your own runners, served by the web service (docs/specs/2026-11-03-workers-on-your-own-runners-design.md).
 // A person connects runners (services that speak the Worker Protocol, workerclient.ts) and launches workers
-// from a project's chat on one of them; everyone in the space follows the worker there.
+// from a project's chat on one of them; every member of the hub follows the worker there.
 //
 //   GET    /-/api/runners                         your runners (never their tokens)
 //   POST   /-/api/runners {url, token, name?}     connect one: checked, sealed, saved
@@ -9,16 +9,16 @@
 //   DELETE /-/api/runners/<id>                    disconnect (its workers stay; a Connect token is revoked)
 //   POST   /-/api/runners/connect {url}           the Connect button: {redirect} to the runner's consent page
 //   GET    /-/runners/connect/callback            back from it: connected, then to Settings
-//   GET    /-/api/workers?space=&project=         {enabled, runners, canLaunch} for the chat
+//   GET    /-/api/workers?project=                {enabled, runners, canLaunch} for the chat
 //   GET    /-/api/workers?mine=1                  your workers
-//   POST   /-/api/workers {space, project, conversation, text, repo?, title?, runner?}   launch
+//   POST   /-/api/workers {project, conversation, text, repo?, title?, runner?}   launch
 //   GET    /-/api/workers/<task>                  {task, result, state?, launcher, mine, runner}
 //   GET    /-/api/workers/<task>/events?after=N
 //   POST   /-/api/workers/<task>/messages {text}  follow up   (the launcher only)
 //   POST   /-/api/workers/<task>/stop                         (the launcher only)
 //   DELETE /-/api/workers/<task>                  tear down   (the launcher only)
 //
-// Members of a worker's space read it with the launcher's token, on the server; nobody but this service ever
+// Members of the hub read a worker with the launcher's token, on the server; nobody but this service ever
 // holds a runner token, and none appears in an answer. Reads may use a membership answer up to a minute old;
 // anything that spends or ends checks membership afresh.
 import crypto from 'node:crypto';
@@ -49,7 +49,6 @@ function cookieOf(req: http.IncomingMessage, name: string): string {
 }
 const connectCookie = (value: string, maxAge: number, https: boolean) =>
   `${CONNECT_COOKIE}=${value}; Path=/-/runners/connect; SameSite=Lax; Max-Age=${maxAge}; HttpOnly${https ? '; Secure' : ''}`;
-const SPACE = /^[a-z0-9][a-z0-9-]{0,38}$/;
 const PROJECT = /^[A-Za-z0-9._-]{1,100}$/;
 const REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
@@ -64,7 +63,7 @@ export const NOT_SET_UP = 'Connecting runners is not set up on this hub.';
 export const taskMarker = (id: string) => `<!-- agenthub:task=${id} -->`;
 
 type Session = { token: string; username: string };
-type Places = { spaces: string[]; projects: string[] }; // spaces they own or belong to; projects they collaborate on
+type Places = { member: boolean }; // whether they are on the hub's team (members push to every project)
 type Turn = { id: string; role: string; content: string; links: { label: string; path: string }[] };
 
 export interface WorkersDeps {
@@ -104,26 +103,6 @@ async function readJson(req: http.IncomingMessage): Promise<Record<string, unkno
 }
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-const inSpace = (p: Places, space: string) => p.spaces.includes(space) || p.projects.some(x => x.startsWith(`${space}/`));
-const canWrite = (p: Places, space: string, project: string) => p.spaces.includes(space) || p.projects.includes(`${space}/${project}`);
-
-/**
- * The agent spaces a builder owns. The module's rule (module/src/store.ts, ownsSpace): an agent's owners are its
- * parent space's owners, with no space_role row for them; a personal space's owner is its builder. Agents of
- * agents count too, as deep as the module looks (4).
- */
-export function agentSpacesOwnedBy(username: string, roles: { space: string; role: string }[], agents: { name: string; parent: string }[]): string[] {
-  const owned = new Set([username, ...roles.filter(r => r.role === 'owner').map(r => r.space)]);
-  const out: string[] = [];
-  for (let depth = 0; depth < 4; depth++) {
-    let grew = false;
-    for (const a of agents) {
-      if (!owned.has(a.name) && owned.has(a.parent)) { owned.add(a.name); out.push(a.name); grew = true; }
-    }
-    if (!grew) break;
-  }
-  return out;
-}
 
 /** "owner/repo", from that or a github.com link to the repository, an issue or a pull request. */
 export function repoOf(input: string): string {
@@ -133,10 +112,9 @@ export function repoOf(input: string): string {
 
 /** A launch from a chat: where, what, and on which repository. The runner checks the rest. */
 export function parseLaunch(input: Record<string, unknown>, builder: string) {
-  const space = text(input.space).toLowerCase();
   const project = text(input.project);
   const conversation = text(input.conversation);
-  if (!SPACE.test(space) || !PROJECT.test(project) || !/^[^\0]{1,1024}\.json$/.test(conversation) || conversation.split('/').includes('..')) throw new Reply(400, 'Launch from a conversation in a project.');
+  if (!PROJECT.test(project) || !/^[^\0]{1,1024}\.json$/.test(conversation) || conversation.split('/').includes('..')) throw new Reply(400, 'Launch from a conversation in a project.');
   const task = text(input.text);
   if (!task) throw new Reply(400, 'Say what the worker should do.');
   if (task.length > MAX_TEXT) throw new Reply(400, `Keep the task under ${MAX_TEXT.toLocaleString('en-US')} characters.`);
@@ -144,8 +122,8 @@ export function parseLaunch(input: Record<string, unknown>, builder: string) {
   if (repo && !REPO.test(repo)) throw new Reply(400, 'The repository is owner/name, or a link to it on GitHub.');
   const title = (text(input.title) || task.split('\n')[0]).replace(/[#*_`>]/g, '').trim().slice(0, MAX_TITLE) || 'Worker';
   return {
-    where: { space, project, conversation },
-    task: { title, text: `${task}\n\n(Launched by ${builder} from ${space}/${project}, ${conversation}.)`, ...(repo ? { repo } : {}) },
+    where: { project, conversation },
+    task: { title, text: `${task}\n\n(Launched by ${builder} from ${project}, ${conversation}.)`, ...(repo ? { repo } : {}) },
     message: task,
   };
 }
@@ -225,7 +203,7 @@ export async function handleWorkers(cfg: WorkersConfig, deps: WorkersDeps, req: 
 
     // Membership: cached for reads (cards poll), fresh for anything that spends or ends.
     const placesOf = async (fresh: boolean): Promise<Places> => {
-      if (!session) return { spaces: [], projects: [] };
+      if (!session) return { member: false };
       const k = crypto.createHash('sha256').update(session.token).digest('hex');
       const hit = viewers.get(k);
       if (!fresh && hit && Date.now() - hit.at < READ_TTL_MS) return hit.places;
@@ -364,18 +342,17 @@ export async function handleWorkers(cfg: WorkersConfig, deps: WorkersDeps, req: 
           if (!session) throw new Reply(401, 'Sign in to see your workers.');
           return json(res, 200, { workers: await store.listWorkers({ launcher: session.username }) }), true;
         }
-        const space = (url.searchParams.get('space') ?? '').toLowerCase();
         const project = url.searchParams.get('project') ?? '';
         const runners = session && key ? (await store.listRunners(session.username)).map(runnerView) : [];
         const places = await placesOf(false);
-        return json(res, 200, { enabled: !!key, signedIn: !!session, runners, canLaunch: !!runners.length && canWrite(places, space, project) }), true;
+        return json(res, 200, { enabled: !!key, signedIn: !!session, runners, canLaunch: !!runners.length && !!project && places.member }), true;
       }
       if (req.method !== 'POST') throw new Reply(405, 'Method not allowed.');
       if (!session) throw new Reply(401, 'Sign in to launch workers.');
       if (!key) throw new Reply(503, NOT_SET_UP);
       const body = await readJson(req);
       const launch = parseLaunch(body, session.username);
-      if (!canWrite(await placesOf(true), launch.where.space, launch.where.project)) throw new Reply(403, `Only people who can write to ${launch.where.space}/${launch.where.project} can launch workers here.`);
+      if (!(await placesOf(true)).member) throw new Reply(403, 'Only members of this hub can launch workers.');
       const mine = await store.listRunners(session.username);
       const chosenId = text(body.runner);
       const r = chosenId ? mine.find(x => x.id === chosenId) : mine.find(x => x.isDefault) ?? mine[0];
@@ -394,12 +371,12 @@ export async function handleWorkers(cfg: WorkersConfig, deps: WorkersDeps, req: 
       const known = await store.getWorker(taskId);
       if (known && (known.launcher !== session.username || known.runnerUrl !== r.url)) throw new Reply(502, 'The runner reused the id of another worker, so this launch was not saved. Ask its owner to check the runner.');
       if (!known) {
-        await store.addWorker({ taskId, runnerId: r.id, runnerUrl: r.url, launcher: session.username, space: launch.where.space,
+        await store.addWorker({ taskId, runnerId: r.id, runnerUrl: r.url, launcher: session.username,
           project: launch.where.project, conversation: launch.where.conversation, title: launch.task.title });
       }
       let saved = true;
       try {
-        await deps.appendChat(session, { project: `${launch.where.space}/${launch.where.project}`, conversation: launch.where.conversation,
+        await deps.appendChat(session, { project: launch.where.project, conversation: launch.where.conversation,
           turns: [{ id: crypto.randomUUID(), role: 'user', content: `${launch.message}\n\n${taskMarker(taskId)}`, links: [] }] });
       } catch (err) {
         saved = false;
@@ -415,7 +392,7 @@ export async function handleWorkers(cfg: WorkersConfig, deps: WorkersDeps, req: 
     const w = await store.getWorker(id);
     if (!w) throw new Reply(404, 'Unknown worker.');
     const steering = !reading;
-    if (!inSpace(await placesOf(steering), w.space)) throw new Reply(403, `Only members of ${w.space} can follow its workers.`);
+    if (!(await placesOf(steering)).member) throw new Reply(403, 'Only members of this hub can follow its workers.');
     const r = await store.getRunner(w.runnerId);
     const about = { launcher: w.launcher, mine: w.launcher === session.username,
       runner: r ? { id: r.id, name: r.name, kind: r.kind, capabilities: r.capabilities } : null };

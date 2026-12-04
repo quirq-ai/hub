@@ -34,7 +34,8 @@
 // reach Settings as ?runner=<code>, like Connect's.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type http from 'node:http';
-import { CALLBACK_ROUTE } from './xosignin.ts';
+// The XO sign-in's own callback, already registered with Clerk, which Connect Agents Hub reuses.
+export const CALLBACK_ROUTE = '/-/login/xo/callback';
 import { checkRunnerUrl } from './workerclient.ts';
 
 export const START_ROUTE = '/-/runners/agents-hub/start';

@@ -11,6 +11,6 @@ import {
 } from "spacetimedb";
 
 export default {
-  project: __t.string(),
-  agent: __t.string(),
+  mode: __t.string(),
+  host: __t.string(),
 };

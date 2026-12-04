@@ -1,12 +1,12 @@
-// A whole space in one folder: a clone of every project of a space side by
-// side, like quirq's DEPS, kept current by one process with one connection.
+// The whole hub in one folder: a clone of every project side by side, kept
+// current by one process with one connection.
 //
-//   <dir>/.spacehub/space.json   {"hub": "<server>", "space": "acme", "projects": ["site", ...]}
-//   <dir>/<project>/             a normal clone with its quirq remote
+//   <dir>/.hub/hub.json   {"hub": "<server>", "projects": ["site", ...]}
+//   <dir>/<project>/      a normal clone with its quirq remote
 //
-// `space sync` once fast-forwards every project (cloning new ones);
-// --watch does it on every push; --auto runs autosync in every project. A
-// conflict pauses only its project; the others carry on.
+// `hub sync` once fast-forwards every project (cloning new ones); --watch
+// does it on every push; --auto runs autosync in every project. A conflict
+// pauses only its project; the others carry on.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Autosync, AutosyncLoop, AutosyncStop, conflictHelp, runGit } from './autosync';
@@ -14,20 +14,19 @@ import type { RowTypedQuery } from 'spacetimedb';
 import { tables, type Conn } from './conn';
 import { hubUrl, REMOTE } from './url';
 
-export const MANIFEST = path.join('.spacehub', 'space.json');
+export const MANIFEST = path.join('.hub', 'hub.json');
 
 export interface Manifest {
   hub: string;
-  space: string;
   projects: string[];
 }
 
-// The space folder holding `from`, if any.
+// The hub folder holding `from`, if any.
 export function findManifest(from: string): { dir: string; manifest: Manifest } | null {
   for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
     try {
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, MANIFEST), 'utf8')) as Manifest;
-      if (typeof manifest.space === 'string' && Array.isArray(manifest.projects)) return { dir, manifest };
+      if (typeof manifest.hub === 'string' && Array.isArray(manifest.projects)) return { dir, manifest };
     } catch {
       // not here
     }
@@ -36,16 +35,16 @@ export function findManifest(from: string): { dir: string; manifest: Manifest } 
 }
 
 export function writeManifest(dir: string, manifest: Manifest) {
-  fs.mkdirSync(path.join(dir, '.spacehub'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '.hub'), { recursive: true });
   const sorted = { ...manifest, projects: [...new Set(manifest.projects)].sort() };
   fs.writeFileSync(path.join(dir, MANIFEST), JSON.stringify(sorted, null, 2) + '\n');
 }
 
 // Clone one project. A project nothing was pushed to yet starts on its
 // default branch, so the first push lands where the sync looks.
-export async function cloneProject(server: string, space: string, name: string, dir: string, defaultBranch: string, env: Record<string, string> = {}) {
-  const r = await runGit(path.dirname(dir), ['clone', '-q', '-o', REMOTE, hubUrl(server, `${space}/${name}`), dir], env);
-  if (r.code !== 0) throw new Error(`git clone of ${space}/${name} failed: ${r.err.trim().split('\n').slice(-2).join(' ')}`);
+export async function cloneProject(server: string, name: string, dir: string, defaultBranch: string, env: Record<string, string> = {}) {
+  const r = await runGit(path.dirname(dir), ['clone', '-q', '-o', REMOTE, hubUrl(server, name), dir], env);
+  if (r.code !== 0) throw new Error(`git clone of ${name} failed: ${r.err.trim().split('\n').slice(-2).join(' ')}`);
   if ((await runGit(dir, ['rev-parse', '-q', '--verify', 'HEAD'], env)).code !== 0) {
     await runGit(dir, ['symbolic-ref', 'HEAD', `refs/heads/${defaultBranch}`], env);
   }
@@ -62,7 +61,7 @@ interface Project {
   again: boolean;
 }
 
-export interface SpaceSyncOptions {
+export interface HubSyncOptions {
   conn: Conn;
   dir: string;
   manifest: Manifest;
@@ -74,21 +73,18 @@ export interface SpaceSyncOptions {
   log: (line: string) => void;
   env?: Record<string, string>;
   author?: string; // commit as this name (agents)
+  skip?: string[]; // projects to leave alone
 }
 
-export class SpaceSync {
-  private o: SpaceSyncOptions;
+export class HubSync {
+  private o: HubSyncOptions;
   private projects = new Map<string, Project>();
   private finish: (paused: boolean) => void = () => {};
   private stopping = false;
   private watching = false; // past the first pass: new projects are followed as they come
 
-  constructor(options: SpaceSyncOptions) {
+  constructor(options: HubSyncOptions) {
     this.o = options;
-  }
-
-  private get space() {
-    return this.o.manifest.space;
   }
 
   // Runs until stop(), or (watching) until every project is paused: then
@@ -96,10 +92,10 @@ export class SpaceSync {
   async run(): Promise<boolean> {
     const { conn } = this.o;
     conn.db.project.onInsert((ctx, p) => {
-      if (p.owner === this.space && ctx.event.tag !== 'SubscribeApplied') void this.add(p.id, p.name, p.defaultBranch);
+      if (ctx.event.tag !== 'SubscribeApplied' && this.wanted(p.name)) void this.add(p.id, p.name, p.defaultBranch);
     });
-    await this.subscribe(tables.project.where(p => p.owner.eq(this.space)));
-    const rows = [...conn.db.project.iter()].filter(p => p.owner === this.space);
+    await this.subscribe(tables.project);
+    const rows = [...conn.db.project.iter()].filter(p => this.wanted(p.name));
     for (const p of rows) await this.add(p.id, p.name, p.defaultBranch);
     if (this.o.mode === 'once') {
       for (const p of this.projects.values()) await this.pull(p);
@@ -132,11 +128,16 @@ export class SpaceSync {
     );
   }
 
+  // Every project, unless the options name the ones to skip.
+  private wanted(name: string) {
+    return !this.o.skip?.includes(name);
+  }
+
   private log(p: string, line: string) {
     this.o.log(`${p}: ${line}`);
   }
 
-  // A project of the space: clone it if this folder lacks it.
+  // A project of the hub: clone it if this folder lacks it.
   private async add(id: bigint, name: string, defaultBranch: string) {
     if (this.projects.has(name) || this.stopping) return;
     const dir = path.join(this.o.dir, name);
@@ -144,7 +145,7 @@ export class SpaceSync {
     this.projects.set(name, p);
     if (!fs.existsSync(dir)) {
       try {
-        await cloneProject(this.o.server, this.space, name, dir, defaultBranch, this.o.env);
+        await cloneProject(this.o.server, name, dir, defaultBranch, this.o.env);
         this.log(name, 'cloned');
       } catch (err) {
         this.log(name, String(err instanceof Error ? err.message : err));
@@ -157,7 +158,7 @@ export class SpaceSync {
       writeManifest(this.o.dir, this.o.manifest);
     }
     p.branch = (await runGit(dir, ['symbolic-ref', '--short', 'HEAD'], this.o.env)).out.trim();
-    // A project that turns up while the space is followed is followed too.
+    // A project that turns up while the hub is followed is followed too.
     if (this.watching && !this.stopping) await this.follow(p);
   }
 

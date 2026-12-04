@@ -7,7 +7,7 @@
 // journaled), one JSON object per line:
 //
 //   {"op":"insert","id":"42","at":"2026-11-06T12:00:00.000Z","projectId":"7","path":"quirq/quirq",
-//    "agent":"euler","kind":"ref_updated","subject":"refs/heads/main","oid":"…","count":1,"text":"…"}
+//    "who":"euler","kind":"ref_updated","subject":"refs/heads/main","oid":"…","count":1,"text":"…"}
 //
 // A row changed later (a rename rewrites the names in it) adds an "update"
 // line with its new fields, and a row removed from the database adds a
@@ -28,7 +28,7 @@ export interface ActivityRowIn {
   at: { microsSinceUnixEpoch: bigint };
   projectId: bigint;
   path: string;
-  agent: string;
+  who: string;
   kind: string;
   subject: string;
   oid: string;
@@ -42,7 +42,7 @@ export interface JournalLine {
   at: string;
   projectId: string;
   path: string;
-  agent: string;
+  who: string;
   kind: string;
   subject: string;
   oid: string;
@@ -166,7 +166,7 @@ export class ActivityJournal {
       at: iso(row.at.microsSinceUnixEpoch),
       projectId: String(row.projectId),
       path: row.path,
-      agent: row.agent,
+      who: row.who,
       kind: row.kind,
       subject: row.subject,
       oid: row.oid,

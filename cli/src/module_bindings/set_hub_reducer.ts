@@ -10,13 +10,8 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default __t.row({
-  space: __t.string().primaryKey(),
-  source: __t.string(),
-  status: __t.string(),
-  message: __t.string(),
-  requestedAt: __t.timestamp().name("requested_at"),
-  updatedAt: __t.timestamp().name("updated_at"),
-  syncedAt: __t.timestamp().name("synced_at"),
-  projects: __t.u32(),
-});
+export default {
+  name: __t.string(),
+  description: __t.string(),
+  join: __t.string(),
+};

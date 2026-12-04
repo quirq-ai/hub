@@ -12,14 +12,12 @@ import {
 
 export default __t.row({
   id: __t.u64().primaryKey(),
-  fullName: __t.string().name("full_name"),
-  owner: __t.string(),
-  ownerIdentity: __t.identity().name("owner_identity"),
   name: __t.string(),
   description: __t.string(),
   defaultBranch: __t.string().name("default_branch"),
   objectCount: __t.u64().name("object_count"),
   objectPos: __t.u64().name("object_pos"),
+  createdBy: __t.string().name("created_by"),
   createdAt: __t.timestamp().name("created_at"),
   pushedAt: __t.timestamp().name("pushed_at"),
 });

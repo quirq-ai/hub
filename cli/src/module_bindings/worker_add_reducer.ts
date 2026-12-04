@@ -15,7 +15,6 @@ export default {
   runnerId: __t.string(),
   runnerUrl: __t.string(),
   launcher: __t.string(),
-  space: __t.string(),
   project: __t.string(),
   conversation: __t.string(),
   title: __t.string(),

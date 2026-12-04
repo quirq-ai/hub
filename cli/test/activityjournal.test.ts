@@ -9,7 +9,7 @@ import { ActivityJournal, activityJournalDir, attachJournal, journalFiles, readJ
 
 const row = (id: number, kind = 'ref_updated', at = 1_800_000_000): ActivityRowIn => ({
   id: BigInt(id), at: { microsSinceUnixEpoch: BigInt(at) * 1_000_000n }, projectId: 7n, path: 'quirq/quirq',
-  agent: 'euler', kind, subject: 'refs/heads/main', oid: 'abc', count: 1, text: `push ${id}`,
+  who: 'euler', kind, subject: 'refs/heads/main', oid: 'abc', count: 1, text: `push ${id}`,
 });
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'activity-journal-'));
@@ -37,7 +37,7 @@ test('appends every row once, oldest first, and picks up after a restart', () =>
   assert.deepEqual(lines.map(line => `${line.op} ${line.id}`), ['insert 1', 'insert 2', 'insert 3', 'insert 4']);
   assert.deepEqual({ ...lines[0], journaledAt: '' }, {
     op: 'insert', id: '1', at: new Date(1_800_000_000_000).toISOString(), projectId: '7', path: 'quirq/quirq',
-    agent: 'euler', kind: 'ref_updated', subject: 'refs/heads/main', oid: 'abc', count: 1, text: 'push 1', journaledAt: '',
+    who: 'euler', kind: 'ref_updated', subject: 'refs/heads/main', oid: 'abc', count: 1, text: 'push 1', journaledAt: '',
   });
 });
 
@@ -84,7 +84,7 @@ test('fed from a connection: the catch-up in one append, then live changes', asy
   (handlers.delete as (ctx: never, r: ActivityRowIn) => void)({ event: { tag: 'UnsubscribeApplied' } } as never, row(1));
   await new Promise(resolve => setImmediate(resolve));
   (handlers.insert as (ctx: never, r: ActivityRowIn) => void)(reducer, row(4));
-  (handlers.update as (ctx: never, o: ActivityRowIn, r: ActivityRowIn) => void)(reducer, row(2), { ...row(2), agent: 'renamed' });
+  (handlers.update as (ctx: never, o: ActivityRowIn, r: ActivityRowIn) => void)(reducer, row(2), { ...row(2), who: 'renamed' });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(readJournal(dir).map(line => `${line.op} ${line.id}`), ['insert 1', 'insert 2', 'insert 3', 'insert 4', 'update 2']);
   assert.deepEqual(errors, []);

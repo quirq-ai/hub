@@ -11,10 +11,7 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  id: __t.u64().primaryKey(),
-  key: __t.string(),
-  projectId: __t.u64().name("project_id"),
-  agent: __t.string(),
-  addedBy: __t.string().name("added_by"),
-  addedAt: __t.timestamp().name("added_at"),
+  identity: __t.identity().primaryKey(),
+  name: __t.string(),
+  createdAt: __t.timestamp().name("created_at"),
 });

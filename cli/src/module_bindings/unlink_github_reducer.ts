@@ -10,12 +10,4 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default __t.row({
-  name: __t.string().primaryKey(),
-  kind: __t.string(),
-  displayName: __t.string().name("display_name"),
-  description: __t.string(),
-  parent: __t.string(),
-  createdBy: __t.string().name("created_by"),
-  createdAt: __t.timestamp().name("created_at"),
-});
+export default {};

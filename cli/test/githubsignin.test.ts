@@ -46,7 +46,7 @@ function fakeGithub() {
   return { server, state };
 }
 
-// SpacetimeDB: hub_state, github_account and the reducer that makes a builder.
+// SpacetimeDB: hub_setting, github_account and the reducer that makes a builder.
 function fakeDb() {
   const builders = new Map<number, { username: string; token: string }>();
   let identities = 0;
@@ -57,11 +57,11 @@ function fakeDb() {
     const table = (names: string[], rows: unknown[][]) => res.end(JSON.stringify([{ schema: { elements: names.map(n => ({ name: { some: n } })) }, rows }]));
     if (req.url === '/v1/identity') return res.end(JSON.stringify({ identity: `${++identities}`.padStart(64, '0'), token: `hub-${identities}` }));
     if (req.url === '/v1/database/spacehub/sql') {
-      if (body.includes('FROM hub_state')) return table(['value'], []);
+      if (body.includes('FROM hub_setting')) return table(['value'], []);
       const b = builders.get(Number(/github_id = (\d+)$/.exec(body)![1]));
-      return table(['username', 'token'], b ? [[b.username, b.token]] : []);
+      return table(['name', 'token'], b ? [[b.username, b.token]] : []);
     }
-    if (req.url === '/v1/database/spacehub/call/github_link_builder') {
+    if (req.url === '/v1/database/spacehub/call/github_link_person') {
       const [id, login, , token] = JSON.parse(body);
       builders.set(id, { username: login.toLowerCase(), token });
       return res.end();

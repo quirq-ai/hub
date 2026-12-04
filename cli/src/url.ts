@@ -1,13 +1,12 @@
 // Hub URLs. A hub remote is always called "quirq" and always points at a
 // quirq URL:
 //
-//   quirq://hub.quirq.dev/alice/notes   a project on a named hub
-//   quirq://alice/notes                 a project on the hub you are logged in to
-//                                       (hub.quirq.dev unless you chose another)
+//   quirq://hub.quirq.dev/notes   a project on a named hub
+//   quirq:notes                   a project on the hub you are logged in to
+//                                 (hub.quirq.dev unless you chose another)
 //
 // URLs we write always name the host, so a clone keeps working whatever server
-// the CLI is logged in to later. spacehub://owner/name URLs from older clones
-// are still read (like quirq://owner/name), never written.
+// the CLI is logged in to later.
 export const SCHEME = 'quirq';
 export const REMOTE = 'quirq';
 
@@ -18,7 +17,7 @@ export interface HubUrl {
   // ws:// or wss:// address of the hub, from the URL's host; absent when the
   // URL names none (use the configured server).
   server?: string;
-  // space/project
+  // the project's name
   project: string;
 }
 
@@ -58,15 +57,16 @@ export function hubUrl(server: string, project: string): string {
 }
 
 export function parseHubUrl(raw: string): HubUrl | null {
-  const m = /^(quirq|spacehub):(?:\/\/)?(.*)$/.exec(raw.trim());
+  const m = /^quirq:(\/\/)?(.*)$/.exec(raw.trim());
   if (!m) return null;
   const parts = m[2].replace(/\/+$/, '').replace(/\.git$/, '').split('/');
   let server: string | undefined;
-  if (parts.length === 3 && m[1] === SCHEME) {
+  if (m[1]) {
+    if (parts.length !== 2) return null;
     const host = parts.shift()!;
     if (!HOST.test(host)) return null;
     server = serverOfHost(host);
   }
-  if (parts.length !== 2 || !PART.test(parts[0]) || !PART.test(parts[1])) return null;
-  return { ...(server ? { server } : {}), project: `${parts[0]}/${parts[1]}` };
+  if (parts.length !== 1 || !PART.test(parts[0])) return null;
+  return { ...(server ? { server } : {}), project: parts[0] };
 }

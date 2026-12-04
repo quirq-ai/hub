@@ -311,9 +311,6 @@ export class Renderer {
   private range: string | null;
   private commits = new Map<string, Commit | null>();
   private trees = new Map<string, Entry[]>();
-  private refreshing = false;
-  // Set by route() for pages the web service keeps live.
-  live = false;
   // Which place of the sidebar the page belongs to (set by route()).
   current: Current = '';
 
@@ -360,12 +357,7 @@ export class Renderer {
   }
 
   page(title: string, body: string, status = 200): UiResponse {
-    // Live pages update themselves; without JavaScript they fall back to
-    // reloading while an import runs.
-    const live = this.live && this.base !== null;
-    const refresh = '<meta http-equiv="refresh" content="4">';
-    const head = `${this.refreshing ? (live ? `<noscript>${refresh}</noscript>` : refresh) : ''}${live ? '<script src="/-/live.js" defer></script>' : ''}`;
-    return { status, headers: { 'content-type': 'text/html; charset=utf-8' }, body: shell(title, body, head, this.base === null ? null : { viewer: this.viewer, current: this.current }) };
+    return { status, headers: { 'content-type': 'text/html; charset=utf-8' }, body: shell(title, body, '', this.base === null ? null : { viewer: this.viewer, current: this.current }) };
   }
 
   notFound(message: string) {
