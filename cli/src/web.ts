@@ -564,9 +564,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
           await conn.reducers.linkGithub({ source: `https://github.com/${login}` });
         }
       });
-      return redirect(res, '/');
+      return redirect(res, '/#/settings');
     } catch (err) {
-      return send(res, 400, page('GitHub link · hub', session.username, `<h1><b>Could not change the GitHub link</b></h1><div class="banner err">${esc(errorMessage(err))}</div><p><a href="/">Back to the hub</a></p>`));
+      return send(res, 400, page('GitHub link · hub', session.username, `<h1><b>Could not change the GitHub link</b></h1><div class="banner err">${esc(errorMessage(err))}</div><p><a href="/#/settings">Back to settings</a></p>`));
     }
   }
 

@@ -168,9 +168,9 @@ test("back from Connect: a plain sentence for each outcome, nothing for anything
   assert.equal(connectOutcome(null), null);
 });
 
-test("a card space-hub has no record of says why, without sounding like an error", () => {
+test("a card the hub has no record of says why, without sounding like an error", () => {
   assert.equal(unknownWorkerNote(404, ""), "Launched on the hub’s old shared runner; its result is no longer available.");
-  assert.equal(unknownWorkerNote(403, ""), "Only members of this space can follow its workers.");
+  assert.equal(unknownWorkerNote(403, ""), "Only members of the team can follow its workers.");
   assert.equal(unknownWorkerNote(500, "boom"), "boom");
   assert.equal(unknownWorkerNote(0, ""), "");
 });

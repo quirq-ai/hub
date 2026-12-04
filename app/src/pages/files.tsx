@@ -83,7 +83,7 @@ export function FilesTab({ place, path, as, view, error, me, signIn, refresh }: 
       const log = chatLogPath(file.path);
       return <>
         <ChatView key={file.path} place={place} path={file.path} data={file.data} repliesPath={typeof file.data.demoReplies === "string" ? file.data.demoReplies : undefined}
-          logExists={!!log && snapshot.directory.entries.some(entry => entry.path === log)} me={me} canWrite={meta.canWrite} signIn={signIn} onSaved={refresh} onOpen={open} room={meta.room} />
+          logExists={!!log && snapshot.directory.entries.some(entry => entry.path === log)} me={me} canWrite={meta.canWrite} signIn={signIn} onSaved={refresh} onOpen={open} />
       </>;
     }
     return <div className="file-view">
@@ -132,6 +132,6 @@ export function FilesTab({ place, path, as, view, error, me, signIn, refresh }: 
         { key: "folders", title: sections.length ? "Other folders" : "Folders", cards: dirs.filter(entry => !isSection(entry)).map(folderCard) },
         { key: "files", title: "Files", compact: true, cards: files.map(fileCard) },
       ]} /> : meta.head ? <Empty icon={<FolderOpen size={20} />} title="This folder is empty"><p>Files pushed here appear as they arrive.</p></Empty>
-      : <Empty icon={<FolderOpen size={20} />} title="Nothing pushed yet"><p>Clone it and push the first files:</p><code>spacehub project clone {place.space}/{place.project}</code></Empty>}
+      : <Empty icon={<FolderOpen size={20} />} title="Nothing pushed yet"><p>Clone it and push the first files:</p><code>hub project clone {place.project}</code></Empty>}
   </div>;
 }

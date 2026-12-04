@@ -123,12 +123,12 @@ export function runnerLabel(name: string, kind: string): string {
 }
 
 /**
- * A card whose worker space-hub has no record of (404): launched before workers ran on people's own runners, on
+ * A card whose worker the hub has no record of (404): launched before workers ran on people's own runners, on
  * the hub's old shared one, which kept no copy. Forbidden (403): not a member. Anything else: the error itself.
  */
 export function unknownWorkerNote(status: number, error: string): string {
   if (status === 404) return "Launched on the hub’s old shared runner; its result is no longer available.";
-  if (status === 403) return "Only members of this space can follow its workers.";
+  if (status === 403) return "Only members of the team can follow its workers.";
   return error;
 }
 
@@ -274,7 +274,7 @@ export function repoName(value: string): string {
   return /^[\w.-]+\/[\w.-]+$/.test(name) ? name : "";
 }
 
-const RECENT_REPOS = "spacehub:agent-repos:v1";
+const RECENT_REPOS = "hub:agent-repos:v1";
 
 /** Repositories this browser launched workers on, newest first. */
 export function recentRepos(): string[] {

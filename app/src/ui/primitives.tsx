@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Copy } from "lucide-react";
 import { Blobatar } from "@blobatar/react";
-import { ago, avatarUrl } from "@/api";
+import { ago, avatarUrl, whoHref } from "@/api";
 import { onLink } from "@/router";
 
 /**
@@ -22,7 +22,7 @@ export function AvatarStack({ names, max = 4, size = 22 }: { names: string[]; ma
 }
 
 export function PersonLink({ name, size = 20, kind }: { name: string; size?: number; kind?: string }) {
-  return <a className="person" href={"/" + encodeURIComponent(name)} onClick={onLink}><Avatar name={name} size={size} kind={kind} /><span>{name}</span></a>;
+  return <a className="person" href={whoHref(name)} onClick={onLink}><Avatar name={name} size={size} kind={kind} /><span>{name}</span></a>;
 }
 
 /** "3 min ago", kept current, with the exact time on hover. */

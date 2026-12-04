@@ -4,7 +4,7 @@ import { useLive } from "@/hooks/use-live";
 import { hashOf, onLink } from "@/router";
 import { Ago, Empty, ErrorNote, SkeletonRows } from "@/ui/primitives";
 
-const placeOf = (fullName: string): Place => { const [space, project] = fullName.split("/"); return { space, project }; };
+const placeOf = (project: string): Place => ({ project });
 const shortUrl = (url: string) => url.replace(/^[a-z+]+:\/\//i, "").replace(/^git@([^:]+):/, "$1/").replace(/\.git\/?$/, "");
 
 /** How far a pin is from its project's newest commit, in a word or two. */

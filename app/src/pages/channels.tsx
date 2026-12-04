@@ -44,7 +44,7 @@ export function ChannelList({ place, snapshot, meta, me }: { place: Place; snaps
   const [seen] = useState(() => seenChannels(place));
   const here = snapshot.directory.path;
   const cards = channelCards(snapshot.directory.entries, {
-    agents: meta.agents, people: [...meta.owners, ...meta.members, ...meta.collaborators],
+    agents: meta.agents, people: meta.people,
     last: channels?.root === here ? channels.last : {}, seen, me,
   });
   const files = snapshot.directory.entries.filter(entry => entry.kind === "file" && entry.name.toLowerCase() !== "readme.md");
@@ -122,7 +122,7 @@ export function ChannelPage({ place, snapshot, conversation, readme, meta, me, s
   const file = convo.data?.snapshot.file;
   const data = file && file.format === "json" && isConversation(file.data) ? file.data : undefined;
   const log = chatLogPath(conversation.path);
-  const kind = agent || meta.agents.includes(dir.name) ? "agent" : [...meta.owners, ...meta.members, ...meta.collaborators].includes(dir.name) ? "person" : "channel";
+  const kind = agent || meta.agents.includes(dir.name) ? "agent" : meta.people.includes(dir.name) ? "person" : "channel";
   const outputs = listed(output, "output");
 
   return <div className="channel-page">
@@ -139,7 +139,7 @@ export function ChannelPage({ place, snapshot, conversation, readme, meta, me, s
       <div className="channel-chat">
         {data ? <ChatView key={conversation.path} place={place} path={conversation.path} data={data} repliesPath={typeof data.demoReplies === "string" ? data.demoReplies : undefined}
           logExists={!!log && dir.entries.some(entry => entry.path === log)} me={me} canWrite={meta.canWrite} signIn={signIn} onSaved={refresh} onOpen={open}
-          head={false} placeholder={`Message ${kind === "channel" ? "#" : ""}${dir.name}`} room={meta.room} />
+          head={false} placeholder={`Message ${kind === "channel" ? "#" : ""}${dir.name}`} />
           : convo.error ? <ErrorNote message={convo.error} retry={convo.refresh} />
           : file ? <Empty icon={<MessageCircle size={20} />} title="No conversation here"><p>{conversation.name} is not a conversation.</p></Empty>
           : <div className="chat"><SkeletonRows rows={5} /></div>}

@@ -1,111 +1,135 @@
-import { Fragment, type ReactNode } from "react";
-import { Building2, Plus, Rocket, Users } from "lucide-react";
-import { activeBy, count, kindLabel, latestOf, newestBy, placeUrl, size, type HubMeta, type View } from "@/api";
-import type { Entry } from "@/lib/types";
-import { hashOf, onLink } from "@/router";
-import { Browser } from "@/ui/cards";
-import { Avatar, CommandTabs, Empty, Popover, SkeletonRows } from "@/ui/primitives";
-import { LiveNow, PageHeader } from "./common";
-import { AgentList } from "./space";
+import { type CSSProperties, type ReactNode } from "react";
+import { Bot, Download, FolderGit2, GitCommitHorizontal, Github, LayoutTemplate, Plus, Rocket, Target, Users } from "lucide-react";
+import { activeBy, activityLine, count, latestOf, newestBy, placeUrl, size, type AgentInfo, type HubMeta, type View } from "@/api";
+import { hashOf, onLink, type HubTab } from "@/router";
+import { Browser, Glyph } from "@/ui/cards";
+import { ClaudeOnboard } from "@/components/claude-onboard";
+import { Ago, Avatar, AvatarStack, CommandTabs, Empty, Popover, SkeletonRows } from "@/ui/primitives";
+import { ActivityStream, HereNow, LiveNow, PageHeader, People, Tabs } from "./common";
+import { ChatSection } from "./chat-section";
+import { Meter } from "./goal";
 
-const kindOf = (detail = "") => detail.startsWith("org") ? "org" : detail.startsWith("agent") ? "agent" : "personal";
+type HomeProps = { tab: Exclude<HubTab, "settings">; view: View<HubMeta> | undefined; me: string | null; signIn: string; seen: Record<string, string> };
 
-type HomeProps = { tab: "home" | "orgs" | "agents" | "builders"; view: View<HubMeta> | undefined; me: string | null; mySpaces: string[]; seen: Record<string, string> };
-
-/** The hub's front page, and the three lists the dock switches between: Orgs, Agents and Builders. */
-export function HomePage({ tab, view, me, mySpaces, seen }: HomeProps) {
-  const title = tab === "orgs" ? "Orgs" : tab === "agents" ? "Agents" : tab === "builders" ? "Builders" : "spacehub";
-  if (!view) return <div className="page"><PageHeader title={title} subtitle="Loading the hub…" /><SkeletonRows rows={6} /></div>;
-  if (tab === "agents") return <div className="page">
-    <PageHeader title="Agents" subtitle="Every agent on this hub. Each is a space of its own, owned by a builder or an org." />
-    <AgentList space="" kind="hub" agents={view.meta.agentList} canManage={!!me} />
-  </div>;
-  if (tab === "builders") return <BuildersTab view={view} me={me} seen={seen} />;
-  if (tab === "orgs") return <OrgsTab view={view} mySpaces={mySpaces} seen={seen} />;
-
-  const mine = new Set(mySpaces);
-  const bySpace = newestBy(view.meta.activity, item => item.path.split("/")[0]);
-  const peopleBySpace = activeBy(view.meta.activity, item => item.path.split("/")[0]);
-  // Home is the header and your spaces. Orgs have their own tab, and new pushes show in the activity panel.
-  const yours = view.snapshot.directory.entries.filter(space => mine.has(space.name)).map(space => {
-    const kind = kindOf(space.detail);
-    return {
-      key: space.name, name: space.name, search: `${kindLabel(kind)} ${space.detail ?? ""}`, people: peopleBySpace.get(space.name), href: placeUrl({ space: space.name, project: "" }), time: space.modifiedAt,
-      icon: <Avatar name={space.name} size={34} kind={kind} />, title: space.name, labels: <span className="label quiet-label">{kindLabel(kind)}</span>,
-      detail: space.detail?.replace(/^\w+ · /, ""), latest: latestOf(bySpace.get(space.name)), fresh: !!seen[space.name] && space.modifiedAt > seen[space.name],
-    };
-  });
-  // Who builds here, by kind (agents and builders are spaces too, so "7 spaces" said little), then what they made.
-  const orgs = view.meta.spaces - view.meta.humans - view.meta.agents;
-  const stats: { text: string; href?: string }[] = [
-    { text: count(view.meta.humans, "builder"), href: "/#" + hashOf("builders") },
-    ...(orgs > 0 ? [{ text: count(orgs, "org"), href: "/#" + hashOf("orgs") }] : []),
-    ...(view.meta.agents > 0 ? [{ text: count(view.meta.agents, "agent"), href: "/#" + hashOf("agents") }] : []),
-    { text: count(view.meta.projects, "project") },
-    { text: `${size(view.meta.bytes)} stored` },
-  ];
+/** The hub's page: its projects, its team, its agents, its chat and everything that happened. */
+export function HomePage({ tab, view, me, signIn, seen }: HomeProps) {
+  if (!view) return <div className="page"><PageHeader title="hub" subtitle="Loading the hub…" /><SkeletonRows rows={6} /></div>;
+  const meta = view.meta;
+  const team = meta.people.filter(person => person.role);
+  const member = !!meta.viewerRole;
+  const projects = [...view.snapshot.directory.entries].sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+  const byProject = newestBy(meta.activity, item => item.path);
+  const peopleByProject = activeBy(meta.activity, item => item.path);
+  const tabLink = (key: string) => key === "projects" ? "/" : "/#" + hashOf(key);
   return <div className="page">
-    <PageHeader title="spacehub" subtitle={stats.map((stat, i) => <Fragment key={stat.text}>{i > 0 && " "}<span className="stat">{i > 0 && "· "}{stat.href ? <a className="stat-link" href={stat.href} onClick={onLink}>{stat.text}</a> : stat.text}</span></Fragment>)}
-      actions={<>{me ? <a className="button" href="/-/new"><Plus size={15} />New project</a> : <Popover label="Get started" icon={<Rocket size={15} />}>
-        <div className="popover-title">Push your first project</div>
-        <CommandTabs tabs={[
-          { label: "spacehub", lines: ["spacehub auth login", "spacehub project create notes --source . --push"] },
-          { label: "xo", lines: ['pip install "quirq-xo @ git+https://github.com/quirq-ai/xo"', "xo login", "spacehub project create notes --source . --push"] },
-        ]} note={<>Both need the hub's CLI: <code>scripts/install-cli.sh</code> (or <code>install-cli.ps1</code> on Windows) from quirq-ai/space-hub. xo is XO's command line; <code>xo login</code> signs you in to XO and this hub. <a href="/-/guide">Read the guide</a>.</>} />
-      </Popover>}</>}>
-      <LiveNow variant="strip" here={view.meta.here} agents={view.meta.agentList} />
+    <PageHeader
+      leading={<Avatar name={meta.name} size={64} kind="org" />}
+      title={meta.name}
+      subtitle={meta.description || `${count(team.length, "member")}, ${count(meta.agents.length, "agent")}, ${count(meta.projects, "project")} · ${size(meta.bytes)} stored`}
+      actions={<>
+        <Popover label="Clone" icon={<Download size={15} />}><div className="popover-title">Clone every project</div><CommandTabs tabs={[{ label: "hub", lines: ["hub clone"] }]} note={<>Then keep them all in step: <code>hub sync --watch --auto</code></>} /></Popover>
+        {member ? <a className="button" href="/-/new"><Plus size={15} />New project</a> : !me ? <Popover label="Get started" icon={<Rocket size={15} />}>
+          <div className="popover-title">Push your first project</div>
+          <CommandTabs tabs={[{ label: "hub", lines: ["hub auth login", "hub project create notes --source . --push"] }]}
+            note={<>Install the CLI with <code>scripts/install-cli.sh</code> (or <code>install-cli.ps1</code> on Windows) from quirq-ai/hub. <a href="/-/guide">Read the guide</a>.</>} />
+        </Popover> : null}
+      </>}>
+      <LiveNow variant="strip" here={meta.here} agents={meta.agents} />
+      {meta.github && <div className="profile-facts"><a href={meta.github} target="_blank" rel="noreferrer"><Github size={14} />{meta.github.replace(/^https:\/\/github\.com\//, "")}</a></div>}
     </PageHeader>
-    {yours.length > 0 && <Browser head={count(yours.length, "space")} groups={[{ key: "mine", title: "Your spaces", note: "Your own space and the orgs you belong to.", cards: yours }]} />}
-    {me && !yours.length && view.meta.spaces > 0 && <p className="quiet"><a href="/-/new">Create a project</a> to start your space, or browse <a href={"/#" + hashOf("orgs")} onClick={onLink}>Orgs</a>.</p>}
-    {!view.meta.spaces && <p className="quiet"><Building2 size={14} /> Sign up and push a project to start the first space.</p>}
+    <Tabs active={tab} tabs={[
+      { key: "projects", label: "Projects", href: tabLink("projects"), count: meta.projects },
+      { key: "team", label: "Team", href: tabLink("team"), count: team.length + meta.agents.filter(agent => agent.member).length || undefined },
+      { key: "agents", label: "Agents", href: tabLink("agents"), count: meta.agents.length || undefined },
+      { key: "chat", label: "Chat", href: tabLink("chat") },
+      { key: "activity", label: "Activity", href: tabLink("activity"), count: meta.activityTotal || undefined },
+    ]} />
+    {tab === "projects" && <>
+      <Overview meta={meta} projects={projects} />
+      {projects.length ? <Browser head={count(projects.length, "project")} groups={[{
+        key: "projects", title: "Projects", note: "Each one is a git repository that every member pushes to.", cards: projects.map(project => ({
+          key: project.name, name: project.name, search: [project.goal, project.detail].filter(Boolean).join(" "), people: peopleByProject.get(project.name), href: placeUrl({ project: project.name }),
+          icon: <Glyph tone={project.goal ? "accent" : undefined}>{project.template ? <LayoutTemplate size={17} /> : project.goal ? <Target size={17} /> : <FolderGit2 size={17} />}</Glyph>, title: project.name,
+          labels: <GoalLabels progress={project.progress} template={project.template} />,
+          detail: project.goal || project.detail || undefined, latest: latestOf(byProject.get(project.name)), time: project.modifiedAt, fresh: !!seen[project.name] && project.modifiedAt > seen[project.name],
+        })),
+      }]} /> : <Empty icon={<FolderGit2 size={20} />} title="No projects yet"><p>Create one with <code>hub project create &lt;name&gt; --source . --push</code>, or click New project.</p></Empty>}
+    </>}
+    {tab === "team" && <>
+      {meta.here.length > 0 && <><h2 className="section-title">Here now</h2><HereNow here={meta.here} /></>}
+      <People here={meta.here} agents={meta.agents.map(agent => agent.name)} groups={[
+        { title: "Owners", names: team.filter(person => person.role === "owner").map(person => person.name), note: "They add members, make agents and manage the hub." },
+        { title: "Members", names: team.filter(person => person.role === "member").map(person => person.name), note: "They push to every project." },
+        { title: "Agents", names: meta.agents.filter(agent => agent.member).map(agent => agent.name), note: "Members with their own identity; each has a home project." },
+        { title: "Not on the team yet", names: meta.people.filter(person => !person.role).map(person => person.name), note: meta.join === "open" ? "They signed in before the hub was open." : "They signed in; an owner adds them with hub member add." },
+      ]} />
+    </>}
+    {tab === "agents" && <AgentList agents={meta.agents} canManage={meta.viewerRole === "owner"} />}
+    {tab === "chat" && <ChatSection place={{ project: "" }} team={meta.name} me={me} signIn={signIn} canStart={member} />}
+    {tab === "activity" && <ActivityStream items={meta.activity} agents={meta.agents.map(agent => agent.name)} place={{ project: "" }} total={meta.activityTotal} />}
   </div>;
 }
 
-/** Cards for the hub's lists of builders and orgs: each with its projects, agents and latest change. */
-function spaceCards(view: View<HubMeta>, seen: Record<string, string>) {
-  const agents = new Map<string, number>();
-  for (const agent of view.meta.agentList) agents.set(agent.parent, (agents.get(agent.parent) ?? 0) + 1);
-  const bySpace = newestBy(view.meta.activity, item => item.path.split("/")[0]);
-  const peopleBySpace = activeBy(view.meta.activity, item => item.path.split("/")[0]);
-  return (space: Entry, kind: string, labels?: ReactNode) => {
-    const owned = agents.get(space.name) ?? 0;
-    return {
-      key: space.name, name: space.name, search: space.detail, people: peopleBySpace.get(space.name), href: placeUrl({ space: space.name, project: "" }), time: space.modifiedAt,
-      icon: <Avatar name={space.name} size={34} kind={kind} />, title: space.name, labels,
-      detail: [space.detail?.replace(/^\w+ · /, ""), owned ? count(owned, "agent") : ""].filter(Boolean).join(" · "),
-      latest: latestOf(bySpace.get(space.name)), fresh: !!seen[space.name] && space.modifiedAt > seen[space.name],
-    };
-  };
+/** One fact of the overview: a link when it leads somewhere, else plain. */
+function Tile({ href, label, icon, value, note }: { href?: string; label: string; icon: ReactNode; value: ReactNode; note?: ReactNode }) {
+  const body = <><span className="overview-label">{icon}{label}</span><span className="overview-value">{value}</span>{note && <span className="overview-note">{note}</span>}</>;
+  return href ? <a className="overview-tile" href={href} onClick={onLink}>{body}</a> : <div className="overview-tile">{body}</div>;
 }
 
-/** Every org on the hub: the ones you belong to first. */
-function OrgsTab({ view, mySpaces, seen }: { view: View<HubMeta>; mySpaces: string[]; seen: Record<string, string> }) {
-  const orgs = view.snapshot.directory.entries.filter(space => kindOf(space.detail) === "org");
-  const mine = new Set(mySpaces);
-  const card = spaceCards(view, seen);
-  const yours = orgs.filter(space => mine.has(space.name));
-  return <div className="page">
-    <PageHeader title="Orgs" subtitle="Teams on this hub. Their members push to every project they hold." />
-    {orgs.length ? <Browser head={count(orgs.length, "org")} groups={[
-      { key: "mine", title: "Your orgs", note: "The orgs you belong to.", cards: yours.map(space => card(space, "org", <span className="label quiet-label">Member</span>)) },
-      { key: "orgs", title: yours.length ? "Other orgs" : "Orgs", note: "Newest change first; filter to find one.", cards: orgs.filter(space => !mine.has(space.name)).map(space => card(space, "org")) },
-    ]} /> : <Empty icon={<Building2 size={20} />} title="No orgs yet"><p>Create one with <code>spacehub space create &lt;name&gt;</code>.</p></Empty>}
-  </div>;
+const PUSHED = new Set(["ref_created", "ref_updated", "ref_forced"]);
+
+/** The hub at a glance, above its projects: goals in progress, agents running, who is here, the newest push. */
+function Overview({ meta, projects }: { meta: HubMeta; projects: View<HubMeta>["snapshot"]["directory"]["entries"] }) {
+  const goals = projects.filter(project => project.progress && !project.template);
+  const done = goals.reduce((sum, project) => sum + project.progress!.done, 0);
+  const total = goals.reduce((sum, project) => sum + project.progress!.total, 0);
+  const running = meta.agents.filter(agent => agent.running.length);
+  const here = [...new Set(meta.here.map(who => who.who))];
+  const members = meta.people.filter(person => person.role).length;
+  const push = meta.activity.find(item => PUSHED.has(item.kind));
+  const pushed = push && activityLine(push);
+  const tiles = 2 + Number(goals.length > 0) + Number(!!push);
+  return <div className="overview-wrap"><div className="overview" style={{ "--tiles": tiles } as CSSProperties} aria-label={`${meta.name} at a glance`}>
+    {goals.length > 0 && <Tile href={goals.length === 1 ? placeUrl({ project: goals[0].name }) : undefined} label="Goals" icon={<Target size={13} />}
+      value={<><Meter done={done} total={total} size="small" /><span className="overview-clip">{done} of {total} outcomes</span></>}
+      note={goals.length === 1 ? goals[0].name : `across ${goals.length} projects`} />}
+    <Tile href={"/#" + hashOf("agents")} label="Agents" icon={<Bot size={13} />}
+      value={running.length ? <><i className="online-dot" />{running.length} running</> : meta.agents.length ? "None running" : "No agents yet"}
+      note={running.length ? running.map(agent => `${agent.name} on ${agent.running.map(run => run.host || "a machine").join(", ")}`).join(", ") : meta.agents.length ? `${meta.agents.length} in all` : "Create one with hub agent create"} />
+    <Tile href={"/#" + hashOf("team")} label="Here now" icon={<Users size={13} />}
+      value={here.length ? <><AvatarStack names={here} max={4} size={20} /><span className="overview-clip">{here.length} connected</span></> : "Nobody connected"}
+      note={count(members, "member")} />
+    {push && pushed && <Tile href={pushed.commit || pushed.href || undefined} label="Latest push" icon={<GitCommitHorizontal size={13} />}
+      value={<><Avatar name={push.who || "hub"} size={18} /><span className="overview-clip">{push.who || "someone"}</span><span className="overview-when"><Ago iso={push.at} /></span></>}
+      note={<>{push.path}{push.text ? `: ${push.text}` : ""}</>} />}
+  </div></div>;
 }
 
-/** Every builder on the hub: who is connected now first. */
-function BuildersTab({ view, me, seen }: { view: View<HubMeta>; me: string | null; seen: Record<string, string> }) {
-  const builders = view.snapshot.directory.entries.filter(space => kindOf(space.detail) === "personal");
-  const here = new Set(view.meta.here.map(who => who.agent));
-  const cards = spaceCards(view, seen);
-  const card = (space: Entry) => cards(space, "personal", here.has(space.name) ? <span className="label done"><i className="online-dot" />here now</span> : space.name === me ? <span className="label quiet-label">You</span> : undefined);
-  const connected = builders.filter(space => here.has(space.name)).length;
-  return <div className="page">
-    <PageHeader title="Builders" subtitle="People on this hub. Each has a space named after them for their projects and agents." />
-    {builders.length ? <Browser head={<>{count(builders.length, "builder")}{connected ? <> · <span className="strip-here"><i className="online-dot" />{connected} connected now</span></> : null}</>} groups={[
-      { key: "here", title: "Connected now", note: "Working from a clone, autosync or the app right now.", cards: builders.filter(space => here.has(space.name)).map(card) },
-      { key: "builders", title: connected ? "Everyone else" : "Builders", note: "Newest change first; filter to find someone.", cards: builders.filter(space => !here.has(space.name)).map(card) },
-    ]} /> : <Empty icon={<Users size={20} />} title="No builders yet"><p>Sign up with <code>spacehub auth login</code> to be the first.</p></Empty>}
-    <p className="quiet browser-none">GitHub accounts credited for imported code are listed on <a href="/-/builders">the builders page</a>.</p>
-  </div>;
+/** A project card's goal labels: outcomes done, and whether it is a template. */
+function GoalLabels({ progress, template }: { progress?: { done: number; total: number }; template?: boolean }) {
+  if (!progress && !template) return null;
+  return <>
+    {progress && !template && <span className={`label goal-label${progress.done === progress.total ? " done" : ""}`} title={`${progress.done} of ${progress.total} outcomes done`}><Meter done={progress.done} total={progress.total} size="small" />{progress.done}/{progress.total}</span>}
+    {template && <span className="label quiet-label" title="New projects can start from it"><LayoutTemplate size={11} />Template</span>}
+  </>;
+}
+
+/** Every agent on the hub, with where it runs. Each one's home is the project with its name. */
+export function AgentList({ agents, canManage }: { agents: AgentInfo[]; canManage: boolean }) {
+  const running = agents.filter(agent => agent.running.length).length;
+  const commands = <CommandTabs tabs={[
+    { label: "Create", lines: ['hub agent create <name> -d "what it does"'] },
+    { label: "Run", lines: ["hub agent run <name>"] },
+    { label: "Elsewhere", lines: ["hub agent token <name>"] },
+  ]} note="An agent is a member with its own identity: its home project holds its instructions and memory, and it pushes to every project." />;
+  if (!agents.length) return <Empty icon={<Bot size={20} />} title="No agents yet"><p>{canManage ? "Create the first one: it joins the team under its own name." : "Owners create agents; ask one to add an agent for the team."}</p><div className="empty-commands">{commands}{canManage && <ClaudeOnboard />}</div></Empty>;
+  return <Browser head={<>{count(agents.length, "agent")}{running ? <> · <span className="strip-here"><i className="online-dot" />{running} running</span></> : null}</>}
+    actions={canManage && <Popover label="Add an agent" icon={<Plus size={15} />}><div className="popover-title">Add an agent</div>{commands}<ClaudeOnboard /></Popover>}
+    groups={[{ key: "running", title: "Running", note: "Connected now, on the machine named.", keep: (agent: AgentInfo) => agent.running.length > 0 },
+    { key: "idle", title: "Not running", note: "Start one with hub agent run.", keep: (agent: AgentInfo) => !agent.running.length }].map(group =>
+    ({ key: group.key, title: group.title, note: group.note, cards: agents.filter(group.keep).map(agent => ({
+      key: agent.name, name: agent.name, search: agent.description, href: placeUrl({ project: agent.name }), icon: <Avatar name={agent.name} size={34} kind="agent" />, title: agent.name,
+      labels: agent.running.length ? <span className="label done"><i className="online-dot" />{agent.running.map(r => r.host || "a machine").join(", ")}</span> : !agent.member ? <span className="label quiet-label">Not on the team</span> : undefined,
+      detail: agent.description || undefined, latest: { text: `Home: /${agent.name}` }, time: agent.running[0]?.since,
+    })) }))} />;
 }

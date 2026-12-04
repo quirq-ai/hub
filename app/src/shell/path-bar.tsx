@@ -3,10 +3,9 @@ import { Check, ChevronDown, ChevronRight, Ellipsis, File, Folder, FolderGit2, H
 import { placeUrl, viewUrl, type Place, type View } from "@/api";
 import { foldedSegments } from "@/lib/path-fold";
 import { hashOf, onLink } from "@/router";
-import { Avatar } from "@/ui/primitives";
 
-type Option = { key: string; label: string; href: string; kind: "space" | "project" | "folder" | "file"; spaceKind?: string };
-type Segment = { key: string; label: string; href: string; kind: "space" | "project" | "folder"; current: boolean; load: () => Promise<Option[]> };
+type Option = { key: string; label: string; href: string; kind: "project" | "folder" | "file" };
+type Segment = { key: string; label: string; href: string; kind: "project" | "folder"; current: boolean; load: () => Promise<Option[]> };
 
 const MAX = 60;
 
@@ -14,19 +13,13 @@ async function listing(url: string): Promise<View | undefined> {
   try { const response = await fetch(url, { cache: "no-store" }); return response.ok ? await response.json() as View : undefined; } catch { return undefined; }
 }
 
-const spaceKind = (detail = "") => detail.startsWith("org") ? "org" : detail.startsWith("agent") ? "agent" : "personal";
-
-/** The segments for where you are: each space, project and folder, with the places beside it one click away. */
+/** The segments for where you are: the project and each folder, with the places beside it one click away. */
 function segmentsOf(place: Place, path: string): Segment[] {
+  if (!place.project) return [];
   const segments: Segment[] = [{
-    key: "space", label: place.space, href: placeUrl({ space: place.space, project: "" }), kind: "space", current: !place.project,
-    load: async () => (await listing(viewUrl({ space: "", project: "" })))?.snapshot.directory.entries.map(entry => ({ key: entry.name, label: entry.name, href: placeUrl({ space: entry.name, project: "" }), kind: "space" as const, spaceKind: spaceKind(entry.detail) })) ?? [],
-  }];
-  if (!place.project) return segments;
-  segments.push({
     key: "project", label: place.project, href: placeUrl(place, hashOf("files")), kind: "project", current: !path,
-    load: async () => (await listing(viewUrl({ space: place.space, project: "" })))?.snapshot.directory.entries.map(entry => ({ key: entry.name, label: entry.name, href: placeUrl({ space: place.space, project: entry.name }), kind: "project" as const })) ?? [],
-  });
+    load: async () => (await listing(viewUrl({ project: "" })))?.snapshot.directory.entries.map(entry => ({ key: entry.name, label: entry.name, href: placeUrl({ project: entry.name }), kind: "project" as const })) ?? [],
+  }];
   const parts = path.split("/").filter(Boolean);
   parts.forEach((part, i) => {
     const parent = parts.slice(0, i).join("/");
@@ -42,8 +35,7 @@ function segmentsOf(place: Place, path: string): Segment[] {
   return segments;
 }
 
-const iconOf = (kind: Option["kind"], label: string, spaceKind?: string) => kind === "space" ? <Avatar name={label} size={18} kind={spaceKind} />
-  : kind === "project" ? <FolderGit2 size={15} /> : kind === "folder" ? <Folder size={15} /> : <File size={15} />;
+const iconOf = (kind: Option["kind"]) => kind === "project" ? <FolderGit2 size={15} /> : kind === "folder" ? <Folder size={15} /> : <File size={15} />;
 
 /** A menu on the bar: Escape or a click outside closes it, and it stays on screen. */
 function useMenu() {
@@ -84,7 +76,7 @@ function SegmentMenu({ segment }: { segment: Segment }) {
     {open && <div className="menu path-menu" role="menu" ref={menu}>
       {!options ? <div className="menu-title">Loading…</div> : !options.length ? <div className="menu-title">Nothing else here</div>
         : options.slice(0, MAX).map(option => <a role="menuitem" key={option.key} href={option.href} className={option.label === segment.label ? "on" : undefined} onClick={event => { setOpen(false); onLink(event); }}>
-          {iconOf(option.kind, option.label, option.spaceKind)}<span>{option.label}</span>{option.label === segment.label && <Check size={14} className="menu-check" />}
+          {iconOf(option.kind)}<span>{option.label}</span>{option.label === segment.label && <Check size={14} className="menu-check" />}
         </a>)}
       {options && options.length > MAX && <div className="menu-title">and {options.length - MAX} more</div>}
     </div>}
@@ -97,14 +89,14 @@ function FoldMenu({ segments }: { segments: Segment[] }) {
   return <span className="path-seg" ref={box}>
     <button type="button" className="path-more path-fold" aria-haspopup="menu" aria-expanded={open} aria-label="Show the rest of the path" title="The rest of the path" onClick={() => setOpen(value => !value)}><Ellipsis size={14} /></button>
     {open && <div className="menu path-menu" role="menu" ref={menu}>
-      {segments.map(segment => <a role="menuitem" key={segment.key} href={segment.href} onClick={event => { setOpen(false); onLink(event); }}>{iconOf(segment.kind, segment.label)}<span>{segment.label}</span></a>)}
+      {segments.map(segment => <a role="menuitem" key={segment.key} href={segment.href} onClick={event => { setOpen(false); onLink(event); }}>{iconOf(segment.kind)}<span>{segment.label}</span></a>)}
     </div>}
   </span>;
 }
 
 /**
- * Where you are, as one line in the page header of every space and project:
- * home, then the space, the project and each folder. A segment goes up to
+ * Where you are, as one line in the page header of every project:
+ * the hub, then the project and each folder. A segment goes up to
  * that place; its arrow opens the places beside it, so moving across never
  * needs a trip back up. What does not fit folds into a "…" menu, measured on
  * a hidden copy of the bar, so the name of where you are stays readable.
@@ -136,7 +128,7 @@ export function PathBar({ place, path }: { place: Place; path: string }) {
       {segments.map(segment => <span key={segment.key} className="path-item"><ChevronRight size={14} className="crumb-sep" /><span className="path-seg"><a className={segment.current ? "current" : undefined}>{segment.label}</a><span className="path-more"><ChevronDown size={13} /></span></span></span>)}
       <span className="path-item"><ChevronRight size={14} className="crumb-sep" /><span className="path-seg"><span className="path-more path-fold"><Ellipsis size={14} /></span></span></span>
     </span>
-    <a className="path-home" href="/" onClick={onLink} aria-label="All spaces" title="All spaces"><Home size={14} /></a>
+    <a className="path-home" href="/" onClick={onLink} aria-label="The hub" title="The hub"><Home size={14} /></a>
     {segments.map((segment, i) => hidden.includes(i)
       ? i === hidden[0] && <span key="fold" className="path-item"><ChevronRight size={14} className="crumb-sep" /><FoldMenu segments={hidden.map(at => segments[at])} /></span>
       : <span key={segment.key} className="path-item"><ChevronRight size={14} className="crumb-sep" /><SegmentMenu segment={segment} /></span>)}

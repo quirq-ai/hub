@@ -8,16 +8,16 @@ import { useLive } from "./use-live";
 export type Channels = { root: string; entries: Entry[]; last: Record<string, LastTurn | undefined> };
 
 const MAX_CHANNELS = 40;
-const SEEN = "spacehub:seen:v1";
+const SEEN = "hub:seen:v1";
 
 /** When the viewer last looked at each channel of a project, by channel path (kept with the app's other "seen" times). */
 export function seenChannels(place: Place): Record<string, string> {
-  const prefix = `${place.space}/${place.project}:`;
+  const prefix = `${place.project}:`;
   let all: Record<string, string> = {};
   try { all = JSON.parse(localStorage.getItem(SEEN) || "{}") ?? {}; } catch { /* Storage may be blocked. */ }
   return Object.fromEntries(Object.entries(all).filter(([key]) => key.startsWith(prefix)).map(([key, at]) => [key.slice(prefix.length), at]));
 }
-export const channelSeenKey = (place: Place, path: string) => `${place.space}/${place.project}:${path}`;
+export const channelSeenKey = (place: Place, path: string) => `${place.project}:${path}`;
 
 /**
  * The channels of a project's Chat folder, with each one's newest turn from
@@ -61,7 +61,7 @@ export function useChannels(place: Place, root: string | undefined): Channels | 
     };
     void read();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [key, place.space, place.project]);
+  }, [key, place.project]);
 
   if (root === undefined || !entries) return;
   return { root, entries, last: last.key === key ? last.turns : {} };

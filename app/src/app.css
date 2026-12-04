@@ -766,3 +766,11 @@ a.overview-tile:hover { border-color: var(--line-strong); text-decoration: none;
 .claude-button.done .claude-button-arrow { background: var(--green); transform: none; }
 :root[data-theme="dark"] .claude-button { border-color: rgba(217, 119, 87, .4); background: linear-gradient(180deg, #2c211c, #261c18); color: #f3e4db; box-shadow: none; }
 :root[data-theme="dark"] .claude-button-mark { background: #1d1d1c; }
+
+/* Settings: the hub's own forms (pages/settings.tsx). */
+.settings-section { margin-top: 28px; }
+.settings-form { display: grid; gap: 12px; max-width: 520px; }
+.settings-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.settings-form input, .settings-form select { font: inherit; font-weight: 400; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.settings-error { color: var(--red); font-size: 13px; }

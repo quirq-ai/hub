@@ -21,7 +21,7 @@ async function listing(place: Place, path: string, signal: AbortSignal): Promise
  * `revision` (the head commit) reads them again after a push.
  */
 export function useFeed(place: Place, ref: string, revision: string): Feed {
-  const key = `${place.space}/${place.project}@${revision}`;
+  const key = `${place.project}@${revision}`;
   const [feed, setFeed] = useState<Feed>(() => cache.get(key) ?? { posts: [], videos: new Set(), total: 0, loading: true, error: "" });
   useEffect(() => {
     const done = cache.get(key);

@@ -7,7 +7,7 @@ const SPACE_FILE = "SPACE.md";
 const SHOWN = 6;
 
 const spaceHref = (place: Place) => placeUrl(place, hashOf("files", { path: SPACE_FILE }));
-export const templateHref = (place: Place) => `/-/new?template=${encodeURIComponent(`${place.space}/${place.project}`)}`;
+export const templateHref = (place: Place) => `/-/new?template=${encodeURIComponent(place.project)}`;
 
 /** Done out of all, as a bar. */
 export function Meter({ done, total, size = "large" }: { done: number; total: number; size?: "large" | "small" }) {

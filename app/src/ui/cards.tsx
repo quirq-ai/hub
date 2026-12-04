@@ -63,7 +63,7 @@ export function Glyph({ children, tone }: { children: ReactNode; tone?: "accent"
 
 type Sort = "recent" | "name";
 type View = "cards" | "list";
-const PREFS = "spacehub:browse:v1";
+const PREFS = "hub:browse:v1";
 function readPrefs(): { sort: Sort; view: View } {
   try { const value = JSON.parse(localStorage.getItem(PREFS) || "{}"); return { sort: value.sort === "name" ? "name" : "recent", view: value.view === "list" ? "list" : "cards" }; } catch { return { sort: "recent", view: "cards" }; }
 }

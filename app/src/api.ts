@@ -1,42 +1,38 @@
 import type { WorkspaceSnapshot } from "@/lib/types";
 import { hashOf } from "@/router";
 
-/** Where the page is: the hub (no space), a space, or a project. */
-export type Place = { space: string; project: string };
+/** Where the page is: the hub (no project), or a project. */
+export type Place = { project: string };
 
-export type Here = { agent: string; mode: string; project: string };
+export type Here = { who: string; mode: string; project: string };
 /** One activity row; `id` grows with time, and pages of older rows go `before` one (activityUrl). */
-export type ActivityItem = { id: string; at: string; agent: string; kind: string; path: string; subject: string; text: string; count: number; oid: string };
-export type Membership = { space: string; kind: string; role: string; founder?: boolean };
-export type AgentInfo = { name: string; description: string; parent: string; owned: boolean; connected: boolean; spaces: string[]; running: { host: string; since: string }[] };
-export type ProjectCard = { fullName: string; description: string; pushedAt: string };
+export type ActivityItem = { id: string; at: string; who: string; kind: string; path: string; subject: string; text: string; count: number; oid: string };
+/** Someone who signed in: on the team (role owner or member) or not yet (role ""). */
+export type Person = { name: string; role: string; githubLogin: string };
+/** An agent: whether it is a member (pushes everywhere) and where it runs. Its home is the project with its name. */
+export type AgentInfo = { name: string; description: string; member: boolean; running: { host: string; since: string }[] };
+export type ProjectCard = { name: string; description: string; pushedAt: string };
 /** A project's SPACE.md, read by the hub: what it is for and how far along it is. */
 export type SpaceGoal = {
   title: string; goal: string; due: string; outcomes: { text: string; done: boolean; owner: string }[];
   owners: string[]; rules: string[]; routines: string[]; template: string | null;
 };
 
-export type HubMeta = { level: "hub"; spaces: number; projects: number; bytes: number; events: number; humans: number; agents: number; activity: ActivityItem[]; activityTotal?: number; here: Here[]; allProjects: ProjectCard[]; agentList: AgentInfo[] };
-export type SpaceMeta = {
-  level: "space"; name: string; displayName: string; kind: string; description: string; parent: string; founder?: string; owners: string[]; members: string[];
-  projects: number; bytes: number; github: string; githubLogin: string; aliases?: string[]; createdAt: string; memberOf: Membership[]; agents: string[]; agentList: AgentInfo[];
-  collaborates: string[]; here: Here[]; activity: ActivityItem[]; activityTotal?: number;
-  /** Its projects are repo rooms, and its chat opens them from a GitHub URL. */
-  rooms?: boolean;
+export type HubMeta = {
+  level: "hub"; name: string; description: string; join: string; projects: number; bytes: number; events: number;
+  people: Person[]; agents: AgentInfo[]; github: string; viewerRole: string;
+  here: Here[]; activity: ActivityItem[]; activityTotal?: number; allProjects: ProjectCard[];
 };
 export type ProjectMeta = {
-  level: "project"; fullName: string; space: string; name: string; description: string; defaultBranch: string; bytes: number;
-  head: { oid: string; subject: string; author: string; time: string } | null; deps: number; canWrite: boolean; founder?: string; owners: string[]; members: string[]; agents: string[];
-  collaborators: string[]; here: Here[]; activity: ActivityItem[]; activityTotal?: number; goal: SpaceGoal | null;
-  /** A repo room (/gh/<owner>/<repo>): its repository, caps and questions. */
-  room?: RoomInfo;
+  level: "project"; name: string; description: string; defaultBranch: string; bytes: number;
+  head: { oid: string; subject: string; author: string; time: string } | null; deps: number; canWrite: boolean; viewerRole: string;
+  /** The agent whose home this project is, if any. */
+  agent: AgentInfo | null;
+  /** Who may push here: the people on the team, and every agent (by name). */
+  people: string[]; agents: string[];
+  here: Here[]; activity: ActivityItem[]; activityTotal?: number; goal: SpaceGoal | null;
 };
-export type RoomQuestion = { id: string; kind: string; asker: string; state: "waiting" | "claimed" | "answered" | "unclaimed"; agent: string; askedAt: string };
-export type RoomInfo = {
-  repo: string; github: string; perRepo: number; perPerson: number; claimSeconds: number;
-  askedToday: number; mineToday: number; agents: string[]; questions: RoomQuestion[];
-};
-export type Meta = HubMeta | SpaceMeta | ProjectMeta;
+export type Meta = HubMeta | ProjectMeta;
 export type View<M extends Meta = Meta> = { snapshot: WorkspaceSnapshot; meta: M };
 
 export type CommitSummary = { oid: string; subject: string; author: string; time: string; parents: string[] };
@@ -63,23 +59,23 @@ function query(params: Record<string, string | number | undefined>) {
   return search.size ? "?" + search : "";
 }
 
-/** The hub, a space, or a project's workspace (open-chat snapshots). */
+/** The hub's or a project's workspace (open-chat snapshots). */
 export function viewUrl(place: Place, path = ""): string {
-  return "/-/api/view" + query({ space: place.space, project: place.project, path });
+  return "/-/api/view" + query({ project: place.project, path });
 }
 
 /** A project's code views. */
 export function codeUrl(place: Place, view: "refs" | "tree" | "commits" | "commit" | "files" | "deps", params: { ref?: string; path?: string; page?: number; oid?: string } = {}): string {
-  return "/-/api/view" + query({ space: place.space, project: place.project, view, ...params });
+  return "/-/api/view" + query({ project: place.project, view, ...params });
 }
 
 /**
- * Older activity of the hub, a space or a project: the `limit` rows before
+ * Older activity of the hub or a project: the `limit` rows before
  * the row `before` (module/src/workspace.ts activityPage). The hub keeps
  * every row, so paging back reaches its very first.
  */
 export function activityUrl(place: Place, before = "", limit = 100): string {
-  return "/-/api/view" + query({ activity: 1, space: place.space, project: place.project, before, limit });
+  return "/-/api/view" + query({ activity: 1, project: place.project, before, limit });
 }
 
 export type ActivityPage = { items: ActivityItem[]; total: number; more: boolean };
@@ -92,33 +88,32 @@ export async function fetchActivity(place: Place, before: string, limit = 100): 
 }
 
 export function placeUrl(place: Place, hash = ""): string {
-  return "/" + [place.space, place.project].filter(Boolean).map(encodeURIComponent).join("/") + (hash ? "#" + hash : "");
+  return "/" + (place.project ? encodeURIComponent(place.project) : "") + (hash ? "#" + hash : "");
 }
 
-// A name whose picture just changed gets a new address, so images load it again.
-const pictureVersions = new Map<string, number>();
+/** Where a name leads: the team page, which lists every person and agent. */
+export function whoHref(_name: string): string {
+  return "/#/team";
+}
 
 export function avatarUrl(name: string): string {
-  const key = name.toLowerCase();
-  const version = pictureVersions.get(key);
-  return "/-/avatar/" + encodeURIComponent(key) + (version ? `?v=${version}` : "");
+  return "/-/avatar/" + encodeURIComponent(name.toLowerCase());
 }
 
-/** A change the web service makes as the signed-in builder (cli/src/app.ts ACTIONS); throws the hub's reason when refused. */
+/** A change the web service makes as the signed-in person (cli/src/app.ts ACTIONS); throws the hub's reason when refused. */
 async function act(route: string, body: Record<string, string>, what: string): Promise<void> {
   const response = await fetch(route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error ?? `Could not ${what} (${response.status}).`);
 }
 
-/** An org owner picks the GitHub organization whose picture the org shows ("" for the default). */
-export async function setSpacePicture(space: string, login: string): Promise<void> {
-  await act("/-/api/space-picture", { space, login }, "change the picture");
-  pictureVersions.set(space.toLowerCase(), Date.now());
+/** Start the hub's chat or a project's (lib/chat-place.ts says where it goes). */
+export async function startChat(place: Place): Promise<void> {
+  await act("/-/api/start-chat", { project: place.project }, "start the chat");
 }
 
-/** Start the one chat of an org, an agent or a project (lib/chat-place.ts says where it goes). */
-export async function startChat(place: Place): Promise<void> {
-  await act("/-/api/start-chat", { space: place.space, project: place.project }, "start the chat");
+/** Owners: the hub's name, description and who may join. */
+export async function saveHubSettings(settings: { name: string; description: string; join: string }): Promise<void> {
+  await act("/-/api/hub-settings", settings, "save the settings");
 }
 
 /** The module's raw view of a file, for image previews and PDFs. */
@@ -147,34 +142,29 @@ export function ago(iso: string): string {
   return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
 }
 
-export function kindLabel(kind: string): string {
-  return kind === "personal" ? "Builder" : kind === "org" ? "Org" : kind === "agent" ? "Agent" : "Space";
-}
-
 const VERBS: Record<string, string> = {
-  agent_registered: "joined the hub", builder_deleted: "left the hub", project_created: "created", project_edited: "edited", project_deleted: "deleted",
-  org_created: "created the org", org_deleted: "deleted the org", space_edited: "edited",
-  space_member_added: "added a member to", space_member_removed: "removed a member from",
-  project_member_added: "added a collaborator to", project_member_removed: "removed a collaborator from",
+  person_joined: "joined the hub", person_left: "left the hub", member_added: "added to the team:", member_removed: "removed from the team:", hub_edited: "changed the hub's settings",
+  project_created: "created", project_edited: "edited", project_deleted: "deleted",
   ref_created: "pushed a new branch to", ref_updated: "pushed to", ref_forced: "force-pushed to", ref_deleted: "deleted a branch of", ref_diverged: "diverged from GitHub on",
-  import_done: "imported", import_failed: "could not import", space_linked: "linked to GitHub:", space_unlinked: "unlinked from GitHub:",
-  space_synced: "synced from GitHub:", space_sync_failed: "could not sync from GitHub:",
-  agent_created: "created the agent", agent_deleted: "deleted the agent", agent_connected: "connected", agent_disconnected: "disconnected",
-  builder_set: "credited a builder for", builder_cleared: "cleared the builder of",
+  import_done: "imported", import_failed: "could not import", github_linked: "linked the hub to GitHub:", github_unlinked: "unlinked GitHub:",
+  github_synced: "synced from GitHub:", github_sync_failed: "could not sync from GitHub:",
+  agent_created: "created the agent", agent_edited: "edited the agent", agent_deleted: "deleted the agent",
 };
 
 /** One activity row: who, what, where, and link targets when there are some (the place, and the commit pushed). */
 export function activityLine(item: ActivityItem): { verb: string; where: string; detail: string; href: string; commit: string } {
   const verb = VERBS[item.kind] ?? item.kind.replace(/_/g, " ");
   const branch = item.subject.replace(/^refs\/(heads|tags)\//, "");
-  const [space, project] = item.path.split("/");
-  const href = project ? placeUrl({ space, project }) : space ? placeUrl({ space, project: "" }) : "";
+  const project = PROJECT_KINDS.test(item.kind) ? item.path : "";
+  const href = project ? placeUrl({ project }) : "";
   const commits = item.kind === "ref_updated" && item.count > 1 ? ` · ${item.count} commits` : "";
-  const commit = project && item.oid && PUSHES.has(item.kind) ? placeUrl({ space, project }, hashOf("commit", { oid: item.oid })) : "";
+  const commit = project && item.oid && PUSHES.has(item.kind) ? placeUrl({ project }, hashOf("commit", { oid: item.oid })) : "";
   return { verb, where: item.path || item.subject, detail: (item.kind.startsWith("ref_") ? branch + (item.text ? " · " + item.text : "") : item.text) + commits, href, commit };
 }
 
 const PUSHES = new Set(["ref_created", "ref_updated", "ref_forced"]);
+// Rows whose path is a project (the rest name a person, an agent or nothing).
+const PROJECT_KINDS = /^(project_created|project_edited|ref_|import_)/;
 const GROUP_GAP_MS = 15 * 60_000;
 
 /**
@@ -214,7 +204,7 @@ export function newestBy(items: ActivityItem[], key: (item: ActivityItem) => str
 export function latestOf(item: ActivityItem | undefined): { who: string; text: string } | undefined {
   if (!item) return;
   const line = activityLine(item);
-  return { who: item.agent || "someone", text: PUSHES.has(item.kind) && item.text ? item.text : `${line.verb} ${line.where}` };
+  return { who: item.who || "someone", text: PUSHES.has(item.kind) && item.text ? item.text : `${line.verb} ${line.where}` };
 }
 
 /** Who has been at work in each place, by `key`, newest first, each name once. */
@@ -222,9 +212,9 @@ export function activeBy(items: ActivityItem[], key: (item: ActivityItem) => str
   const people = new Map<string, string[]>();
   for (const item of items) {
     const at = key(item);
-    if (!at || !item.agent) continue;
+    if (!at || !item.who) continue;
     const names = people.get(at) ?? [];
-    if (!names.includes(item.agent)) names.push(item.agent);
+    if (!names.includes(item.who)) names.push(item.who);
     people.set(at, names);
   }
   return people;

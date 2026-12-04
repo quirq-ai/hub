@@ -8,7 +8,7 @@ import {
 } from "@/lib/agentshub";
 import { Ago, Empty, ErrorNote, SkeletonRows } from "@/ui/primitives";
 
-type MyWorker = { taskId: string; runnerId: string; title: string; status: string; space: string; project: string; updatedAt: string };
+type MyWorker = { taskId: string; runnerId: string; title: string; status: string; project: string; updatedAt: string };
 
 /**
  * Settings → Runners: the runners this person connected (each a Worker
@@ -190,7 +190,7 @@ function YourWorkers() {
     <ul className="runner-list">{workers.map(w => {
       const idle = !isRunning(w.status) && w.status !== "gone";
       return <li key={w.taskId} className="runner-row">
-        <div><strong>{w.title}</strong> <span className="quiet">{w.space}/{w.project} · {statusLabel(w.status)}</span>
+        <div><strong>{w.title}</strong> <span className="quiet">{w.project} · {statusLabel(w.status)}</span>
           {idle && <div className="quiet">Done with it? Tear down to free the runner's resources.</div>}</div>
         {idle && <div className="subhub-actions"><button type="button" className="button small danger" disabled={!!busy} onClick={() => void tearDown(w)}>{busy === w.taskId ? "Tearing down…" : "Tear down"}</button></div>}
       </li>;

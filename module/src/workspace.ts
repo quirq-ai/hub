@@ -169,6 +169,9 @@ export type Meta =
       viewerRole: string;
       /** The agent whose home this project is, if any. */
       agent: AgentInfo | null;
+      /** Who may push here: the people on the team, and every agent (by name). */
+      people: string[];
+      agents: string[];
       here: Here[];
       activity: ActivityItem[];
       activityTotal: number;
@@ -544,6 +547,13 @@ function peopleOf(db: Db): Person[] {
     .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.name.localeCompare(b.name));
 }
 
+/** The team by name: its people (owners first) and its agents. */
+function teamOf(db: Db) {
+  const agents = [...db.agent.iter()].map(agent => agent.name).sort();
+  const people = peopleOf(db).filter(person => person.role && !db.agent.name.find(person.name)).map(person => person.name);
+  return { people, agents };
+}
+
 /** What an avatar needs: whether the name is a person or an agent, and its GitHub login. */
 export function avatarOf(db: Db, name: string) {
   const kind = db.agent.name.find(name) ? 'agent' : db.person.name.find(name) ? 'person' : '';
@@ -643,6 +653,7 @@ function projectLevel(db: Db, project: Project, requested: string, viewer: strin
       canWrite: canPush(db, project.name, viewer),
       viewerRole: roleOf(db, viewer) ?? '',
       agent: db.agent.name.find(project.name) ? agentInfo(db, project.name, now) : null,
+      ...teamOf(db),
       here: here(db, now, row => row.projectId === project.id || row.projectId === 0n),
       ...activity(db, row => row.projectId === project.id),
       goal: goalOf(db, project, rootTree),

@@ -115,6 +115,14 @@ const ACTIONS: Record<string, { what: string; usage: string; call: (input: Recor
     usage: 'Send a project, or "" for the hub\'s chat.',
     call: ({ project }) => (typeof project === 'string' ? conn => conn.reducers.startChat({ project }) : null),
   },
+  '/-/api/hub-settings': {
+    what: "change the hub's settings",
+    usage: 'Send the name, description and join ("invite" or "open"); owners only.',
+    call: ({ name, description, join }) =>
+      typeof name === 'string' && typeof description === 'string' && typeof join === 'string'
+        ? conn => conn.reducers.setHub({ name: name.trim(), description: description.trim(), join })
+        : null,
+  },
 };
 
 /** Handle the app's routes; false when the request is not one of them. */

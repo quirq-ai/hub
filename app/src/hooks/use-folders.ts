@@ -33,6 +33,6 @@ export function useFolderSummaries(place: Place, paths: string[], revision: stri
       } catch { /* A folder that cannot be read keeps its card without a count. */ }
     })).then(() => { if (!controller.signal.aborted) setState({ key, summaries }); });
     return () => controller.abort();
-  }, [key, revision, place.space, place.project]);
+  }, [key, revision, place.project]);
   return state.key === key ? state.summaries : {};
 }

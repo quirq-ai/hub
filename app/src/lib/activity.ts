@@ -18,12 +18,12 @@ export type ActivityFilter = typeof FILTERS[number]["key"];
 
 /**
  * Whether an activity row shows under a filter: everything, or split by who
- * did it, a human builder or an agent (their pushes included). `agents`
+ * did it, a person or an agent (their pushes included). `agents`
  * names the agents, since a row only says who.
  */
 export function keepActivity(filter: ActivityFilter, item: ActivityItem, agents: Set<string>): boolean {
-  if (filter === "agents") return agents.has(item.agent);
-  if (filter === "humans") return !!item.agent && !agents.has(item.agent);
+  if (filter === "agents") return agents.has(item.who);
+  if (filter === "humans") return !!item.who && !agents.has(item.who);
   return true;
 }
 
@@ -38,7 +38,7 @@ export function liveRows(here: Here[], agents: AgentInfo[] = [], known: string[]
   const hosts = new Map(agents.map(agent => [agent.name, agent.running.map(run => run.host).filter(Boolean)]));
   const isAgent = new Set([...known, ...agents.map(agent => agent.name)]);
   const byName = new Map<string, Here[]>();
-  for (const who of here) byName.set(who.agent, [...(byName.get(who.agent) ?? []), who]);
+  for (const row of here) byName.set(row.who, [...(byName.get(row.who) ?? []), row]);
   return [...byName].map(([name, rows]) => {
     const running = rows.some(row => row.mode === "agent");
     const where = [...new Set(rows.map(row => row.project).filter(project => project && project !== place))];

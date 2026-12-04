@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { History, Users } from "lucide-react";
-import { activityLine, count, fetchActivity, groupActivity, placeUrl, pushedFiles, type ActivityItem, type AgentInfo, type Here, type Meta, type Place } from "@/api";
+import { activityLine, count, fetchActivity, groupActivity, placeUrl, pushedFiles, whoHref, type ActivityItem, type AgentInfo, type Here, type Meta, type Place } from "@/api";
 import { hashOf, onLink } from "@/router";
 import { Ago, Avatar, AvatarStack, Empty, PersonLink, SkeletonRows } from "@/ui/primitives";
 import { dayOf, FILTERS, keepActivity, liveRows, mergeActivity, MODES, type ActivityFilter } from "@/lib/activity";
@@ -53,7 +53,7 @@ export function ActivityList({ items, empty = "Nothing has happened here yet.", 
   // row mounts at the top instead of every row changing its text.
   const seen = new Map<string, number>();
   const keyOf = (item: ActivityItem) => {
-    const row = `${item.at} ${item.agent} ${item.kind} ${item.path} ${item.subject}`;
+    const row = `${item.at} ${item.who} ${item.kind} ${item.path} ${item.subject}`;
     const copies = seen.get(row) ?? 0;
     seen.set(row, copies + 1);
     return `${row} ${copies}`;
@@ -78,11 +78,11 @@ export function ActivityList({ items, empty = "Nothing has happened here yet.", 
   </section>)}</div>;
 }
 
-const NONE: Record<ActivityFilter, string> = { all: "", humans: "No builder has done anything here yet.", agents: "No agent has done anything here yet." };
+const NONE: Record<ActivityFilter, string> = { all: "", humans: "No person has done anything here yet.", agents: "No agent has done anything here yet." };
 
-/** Where a page's meta is: the hub, a space or a project. */
+/** Where a page's meta is: the hub or a project. */
 export function placeOf(meta: Meta): Place {
-  return meta.level === "project" ? { space: meta.space, project: meta.name } : meta.level === "space" ? { space: meta.name, project: "" } : { space: "", project: "" };
+  return { project: meta.level === "project" ? meta.name : "" };
 }
 
 const OLDER_PAGE = 100;
@@ -97,7 +97,7 @@ export function ActivityStream({ items: newest, agents, compact = false, empty, 
   const [older, setOlder] = useState<{ key: string; items: ActivityItem[]; more: boolean; total: number | null }>({ key: "", items: [], more: true, total: null });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const key = place ? `${place.space}/${place.project}` : "";
+  const key = place ? `/${place.project}` : "";
   // Older pages belong to one place; moving to another starts from its newest again.
   const loaded = older.key === key ? older : { key, items: [], more: true, total: null };
   const items = mergeActivity(newest, loaded.items);
@@ -133,9 +133,9 @@ export function ActivityStream({ items: newest, agents, compact = false, empty, 
 /** The right-hand panel's content: who is here (on Home, who is live on the hub), then the place's activity. */
 export function ActivityPanel({ meta }: { meta: Meta | undefined }) {
   if (!meta) return <div className="feed"><SkeletonRows rows={6} /></div>;
-  const agents = meta.level === "project" ? meta.agents : [...new Set([...meta.agentList.map(agent => agent.name), ...(meta.level === "space" ? meta.agents : [])])];
+  const agents = meta.level === "hub" ? meta.agents.map(agent => agent.name) : meta.agent ? [meta.agent.name] : [];
   return <div className="feed">
-    <LiveNow variant="panel" title={meta.level === "hub" ? "Live now" : "Here now"} here={meta.here} agents={meta.level === "project" ? [] : meta.agentList} known={agents} place={meta.level === "project" ? meta.fullName : ""} />
+    <LiveNow variant="panel" title={meta.level === "hub" ? "Live now" : "Here now"} here={meta.here} agents={meta.level === "hub" ? meta.agents : []} known={agents} place={meta.level === "project" ? meta.name : ""} />
     <ActivityStream items={meta.activity} agents={agents} compact place={placeOf(meta)} total={meta.activityTotal} />
   </div>;
 }
@@ -143,9 +143,9 @@ export function ActivityPanel({ meta }: { meta: Meta | undefined }) {
 function ActivityRow({ item, compact, index }: { item: ActivityItem; compact: boolean; index: number }) {
   const line = activityLine(item);
   return <li style={{ "--i": index } as CSSProperties}>
-    <Avatar name={item.agent || "hub"} size={compact ? 20 : 28} />
+    <Avatar name={item.who || "hub"} size={compact ? 20 : 28} />
     <div className="activity-body">
-      <div className="activity-line"><a className="strong" href={"/" + encodeURIComponent(item.agent)} onClick={onLink}>{item.agent || "someone"}</a> {line.verb} {line.href ? <a href={line.href} onClick={onLink}>{line.where}</a> : <span>{line.where}</span>}</div>
+      <div className="activity-line"><a className="strong" href={whoHref(item.who)} onClick={onLink}>{item.who || "someone"}</a> {line.verb} {line.href ? <a href={line.href} onClick={onLink}>{line.where}</a> : <span>{line.where}</span>}</div>
       {line.detail && <div className="activity-detail">{line.commit ? <a href={line.commit} onClick={onLink}>{line.detail}</a> : line.detail}</div>}
     </div>
     <span className="activity-time"><Ago iso={item.at} /></span>
@@ -158,9 +158,9 @@ const names = (list: string[]) => list.length <= 2 ? list.join(" and ") : `${lis
 function PushGroup({ group, compact, index }: { group: ActivityItem[]; compact: boolean; index: number }) {
   const newest = group[0];
   const line = activityLine(newest);
-  const people = [...new Set(group.map(item => item.agent || "someone"))];
+  const people = [...new Set(group.map(item => item.who || "someone"))];
   const commits = group.reduce((sum, item) => sum + Math.max(item.count, 1), 0);
-  const [space, project] = newest.path.split("/");
+  const project = newest.path;
   const branch = newest.subject.replace(/^refs\/(heads|tags)\//, "");
   // Chat turns and autosync name the files they changed; a conversation's log opens with its conversation.
   const touched = group.map(item => pushedFiles(item.text));
@@ -171,12 +171,12 @@ function PushGroup({ group, compact, index }: { group: ActivityItem[]; compact: 
   return <li style={{ "--i": index } as CSSProperties}>
     <AvatarStack names={people} max={3} size={compact ? 20 : 28} />
     <div className="activity-body">
-      <div className="activity-line">{people.map((name, i) => <span key={name}>{i > 0 && (i === people.length - 1 ? " and " : ", ")}<a className="strong" href={"/" + encodeURIComponent(name)} onClick={onLink}>{name}</a></span>).slice(0, 3)}{people.length > 3 && ` and ${people.length - 3} more`} pushed {commits} commits to {line.href ? <a href={line.href} onClick={onLink}>{line.where}</a> : <span>{line.where}</span>}</div>
+      <div className="activity-line">{people.map((name, i) => <span key={name}>{i > 0 && (i === people.length - 1 ? " and " : ", ")}<a className="strong" href={whoHref(name)} onClick={onLink}>{name}</a></span>).slice(0, 3)}{people.length > 3 && ` and ${people.length - 3} more`} pushed {commits} commits to {line.href ? <a href={line.href} onClick={onLink}>{line.where}</a> : <span>{line.where}</span>}</div>
       <div className="activity-detail">{branch} · {files.length && project
-        ? files.slice(0, 3).map((path, i) => <span key={path}>{i > 0 && ", "}<a href={placeUrl({ space, project }, hashOf("files", { path }))} onClick={onLink}>{path}</a></span>)
+        ? files.slice(0, 3).map((path, i) => <span key={path}>{i > 0 && ", "}<a href={placeUrl({ project }, hashOf("files", { path }))} onClick={onLink}>{path}</a></span>)
         : <>{writtenHref ? <a href={writtenHref} onClick={onLink}>{written.text}</a> : written.text} <span className="quiet">and {group.length - 1} more</span></>}{files.length > 3 && ` and ${files.length - 3} more`}</div>
       <details className="activity-more"><summary>{group.length} pushes by {names(people)}</summary>
-        <ol>{group.map((item, i) => { const one = activityLine(item); return <li key={i}><Avatar name={item.agent || "hub"} size={16} /><span className="activity-detail">{one.commit ? <a href={one.commit} onClick={onLink}>{item.text || one.detail}</a> : item.text || one.detail}</span><span className="activity-time"><Ago iso={item.at} /></span></li>; })}</ol>
+        <ol>{group.map((item, i) => { const one = activityLine(item); return <li key={i}><Avatar name={item.who || "hub"} size={16} /><span className="activity-detail">{one.commit ? <a href={one.commit} onClick={onLink}>{item.text || one.detail}</a> : item.text || one.detail}</span><span className="activity-time"><Ago iso={item.at} /></span></li>; })}</ol>
       </details>
     </div>
     <span className="activity-time"><Ago iso={newest.at} /></span>
@@ -192,7 +192,7 @@ export function LiveNow({ here, agents = [], known = [], place = "", variant, ti
   return <section className="live-panel" aria-label={title}>
     <h3 className="activity-day-title">{title}{rows.length > 0 && <span className="quiet"> {rows.length}</span>}</h3>
     {rows.length ? <ul className="live-list">{rows.map(row => <li key={row.name}>
-      <a className="person" href={"/" + encodeURIComponent(row.name)} onClick={onLink}><Avatar name={row.name} size={22} kind={row.agent ? "agent" : undefined} /><span>{row.name}</span></a>
+      <a className="person" href={whoHref(row.name)} onClick={onLink}><Avatar name={row.name} size={22} kind={row.agent ? "agent" : undefined} /><span>{row.name}</span></a>
       <span className="live-doing" title={row.text}>{row.text}</span><i className="online-dot" title="Connected now" />
     </li>)}</ul> : <p className="quiet live-none">Nobody is connected right now.</p>}
   </section>;
@@ -200,17 +200,17 @@ export function LiveNow({ here, agents = [], known = [], place = "", variant, ti
 
 export function HereNow({ here }: { here: Here[] }) {
   if (!here.length) return <p className="quiet">Nobody is connected right now.</p>;
-  return <ul className="people-list">{here.map((who, index) => <li key={index}><PersonLink name={who.agent} /><span className="quiet">{MODES[who.mode] ?? who.mode}{who.project ? ` · ${who.project}` : ""}</span><span className="online-dot" title="Connected now" /></li>)}</ul>;
+  return <ul className="people-list">{here.map((who, index) => <li key={index}><PersonLink name={who.who} /><span className="quiet">{MODES[who.mode] ?? who.mode}{who.project ? ` · ${who.project}` : ""}</span><span className="online-dot" title="Connected now" /></li>)}</ul>;
 }
 
 /** People and agents as cards, grouped by what they may do (each card can say why), with who is connected right now. */
 export function People({ groups, here = [], agents = [], counted = n => `${n} ${n === 1 ? "person" : "people and agents"}` }: { groups: { title: string; names: string[]; note?: string; detail?: (name: string) => string }[]; here?: Here[]; agents?: string[]; counted?: (n: number) => string }) {
   const shown = groups.filter(group => group.names.length);
   if (!shown.length) return <Empty icon={<Users size={20} />} title="No people yet" />;
-  const online = new Set(here.map(who => who.agent));
+  const online = new Set(here.map(who => who.who));
   const total = new Set(shown.flatMap(group => group.names)).size;
   return <Browser head={<>{counted(total)}{online.size ? <> · <span className="strip-here"><i className="online-dot" />{online.size} here now</span></> : null}</>} groups={shown.map(group => ({ key: group.title, title: group.title, note: group.note, compact: true, cards: group.names.map(name => ({
-    key: name, name, search: group.title, href: "/" + encodeURIComponent(name), title: name, detail: group.detail?.(name),
+    key: name, name, search: group.title, href: whoHref(name), title: name, detail: group.detail?.(name),
     icon: <Avatar name={name} size={28} kind={agents.includes(name) ? "agent" : undefined} />,
     labels: online.has(name) ? <span className="label done" title="Connected now"><i className="online-dot" />Here now</span> : undefined,
   })) }))} />;

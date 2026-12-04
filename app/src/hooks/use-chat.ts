@@ -9,8 +9,8 @@ import { useLive } from "./use-live";
  * are saved to the hub as the signed-in builder. `blocked` says why saving
  * cannot work (signed out, not a member). Drafts stay in this browser tab.
  */
-export function useChat(place: Place, conversationPath: string | undefined, repliesPath: string | undefined, blocked: string | undefined, logExists: boolean, onSaved: () => void, me?: string, ask = false) {
-  const storageKey = DEMO_STORAGE_PREFIX + "hub:" + place.space + "/" + place.project + ":" + conversationPath;
+export function useChat(place: Place, conversationPath: string | undefined, repliesPath: string | undefined, blocked: string | undefined, logExists: boolean, onSaved: () => void, me?: string) {
+  const storageKey = DEMO_STORAGE_PREFIX + "hub:" + place.project + ":" + conversationPath;
   const replies = useLive<View>(repliesPath ? viewUrl(place, repliesPath) : undefined);
   const config = parseDemoReplies(replies.data?.snapshot.file?.data);
   const configError = repliesPath ? replies.error || (replies.data && !config ? "The sample reply file is not valid. Check its demo-replies structure." : "") : "";
@@ -65,10 +65,7 @@ export function useChat(place: Place, conversationPath: string | undefined, repl
   async function save(turn: ChatTurn): Promise<boolean> {
     setOutbox(current => [...current, turn]);
     try {
-      // In a repo room a message is a question: asked within the caps, for the room's agents (/-/api/ask).
-      const response = ask
-        ? await fetch("/-/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ space: place.space, project: place.project, id: turn.id, content: turn.content }) })
-        : await fetch("/-/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ space: place.space, project: place.project, conversation: conversationPath, turns: [turn] }) });
+      const response = await fetch("/-/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project: place.project, conversation: conversationPath, turns: [turn] }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "The message was not saved.");
       setSendError("");
@@ -94,12 +91,12 @@ export function useChat(place: Place, conversationPath: string | undefined, repl
       stop();
       return;
     }
-    // Without sample replies, whoever answers in the space (a person or an agent) appends the reply.
+    // Without sample replies, whoever answers here (a person or an agent) appends the reply.
     if (!config) { sending.current = false; return; }
     const response = sampleReply(text, config);
     timer.current = setTimeout(() => {
       void save({ id: crypto.randomUUID(), role: "assistant", content: response.content.slice(0, MAX_MESSAGE_LENGTH), links: response.links, author: "quirqy" }).finally(() => { sending.current = false; setPending(false); });
     }, 650);
   }
-  return { ready, messages, draft, setDraft, send: (prompt?: string) => void send(prompt), stop, reset: () => {}, pending, error, sendError, refresh, suggestions: config?.suggestions || [], hub: { savedTo: `${place.space}/${place.project}` }, sampleReplies: !!config };
+  return { ready, messages, draft, setDraft, send: (prompt?: string) => void send(prompt), stop, reset: () => {}, pending, error, sendError, refresh, suggestions: config?.suggestions || [], hub: { savedTo: place.project }, sampleReplies: !!config };
 }

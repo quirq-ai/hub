@@ -10,18 +10,18 @@ import { Empty, ErrorNote, SkeletonRows } from "@/ui/primitives";
 import { ChatView } from "./chat";
 
 /** A place's one chat (lib/chat-place.ts): the conversation once it is there, else a button that starts it. */
-export function ChatSection({ place, kind = "", me, signIn, canStart }: { place: Place; kind?: string; me: string | null; signIn: string; canStart: boolean }) {
-  const chat = chatPlace(place, kind)!;
+export function ChatSection({ place, me, signIn, canStart, team = "the hub" }: { place: Place; me: string | null; signIn: string; canStart: boolean; team?: string }) {
+  const chat = chatPlace(place);
   const live = useLive<View<ProjectMeta>>(viewUrl(chat.place, chat.path), 5000);
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState("");
-  const where = place.project ? `${place.space}/${place.project}` : place.space;
+  const where = place.project || team;
   const file = live.data?.snapshot.file;
   if (file && file.format === "json" && isConversation(file.data)) {
     const log = chatLogPath(file.path);
-    return <ChatView key={`${chat.place.space}/${chat.place.project}/${file.path}`} place={chat.place} path={file.path} data={file.data} repliesPath={undefined}
+    return <ChatView key={`${chat.place.project}/${file.path}`} place={chat.place} path={file.path} data={file.data} repliesPath={undefined}
       logExists={!!log && live.data!.snapshot.directory.entries.some(entry => entry.path === log)} me={me} canWrite={live.data!.meta.canWrite} signIn={signIn}
-      onSaved={live.refresh} onOpen={path => navigate(placeUrl(chat.place, hashOf("files", { path })))} room={live.data!.meta.room} />;
+      onSaved={live.refresh} onOpen={path => navigate(placeUrl(chat.place, hashOf("files", { path })))} />;
   }
   if (!live.data && !live.error) return <SkeletonRows rows={4} />;
   if (live.error && live.status !== 404) return <ErrorNote message={live.error} retry={live.refresh} />;
@@ -37,7 +37,7 @@ export function ChatSection({ place, kind = "", me, signIn, canStart }: { place:
       setStarting(false);
     }
   };
-  const saved = `${chat.place.space}/${chat.place.project}/${chat.path}`;
+  const saved = `${chat.place.project}/${chat.path}`;
   return <Empty icon={<MessageCircle size={20} />} title={file ? `${chat.path} is not a conversation` : `No chat in ${where} yet`}>
     <p>{file ? <>The file is there but is not a chat. Open it in <a href={placeUrl(chat.place, hashOf("files", { path: chat.path }))} onClick={onLink}>{saved}</a>.</> : <>One conversation for everyone who works on {where}, saved in {saved}.</>}</p>
     {!file && (canStart

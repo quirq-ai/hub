@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowUpRight, Check } from "lucide-react";
-import { claudeCodeLink, onboardPrompt, serverOf, type OnboardTarget } from "@/lib/onboard";
+import { claudeCodeLink, onboardPrompt, serverOf } from "@/lib/onboard";
 
 /** Claude's spark: rounded rays of uneven length around a center, in Claude's clay color. */
 export function ClaudeSpark({ size = 18 }: { size?: number }) {
@@ -14,9 +14,9 @@ export function ClaudeSpark({ size = 18 }: { size?: number }) {
  * "Onboard with Claude", under the Add an agent commands: one click copies a
  * prompt that adds the agent end to end and opens Claude Code with it filled in.
  */
-export function ClaudeOnboard({ space, kind }: Omit<OnboardTarget, "server">) {
+export function ClaudeOnboard() {
   const [state, setState] = useState<"idle" | "copied" | "opened">("idle");
-  const prompt = onboardPrompt({ space, kind, server: serverOf(location.origin) });
+  const prompt = onboardPrompt({ server: serverOf(location.origin) });
   const open = () => {
     // Open first, inside the click, so the browser does not treat it as a popup; the copy can finish after.
     const tab = window.open(claudeCodeLink(prompt), "_blank", "noopener");
@@ -30,6 +30,6 @@ export function ClaudeOnboard({ space, kind }: Omit<OnboardTarget, "server">) {
       <span className="claude-button-text" role="status">{state === "idle" ? "Onboard with Claude Code" : "Copied, opening Claude Code"}</span>
       <span className="claude-button-arrow">{state === "idle" ? <ArrowUpRight size={16} /> : <Check size={16} />}</span>
     </button>
-    <p className="claude-onboard-note">Claude Code sets up the agent for you: create, connect and run.</p>
+    <p className="claude-onboard-note">Claude Code sets up the agent for you: create and run.</p>
   </div>;
 }
