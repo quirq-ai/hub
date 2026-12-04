@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "spacehub client: a gh-style CLI plus the git remote helper (git clone/push/fetch quirq://hub.quirq.dev/owner/space)",
+  "description": "spacehub client: a gh-style CLI plus the git remote helper (git clone/push/fetch hub://data.quirq.dev/<project>)",
   "type": "module",
   "engines": {
     "node": ">=22"

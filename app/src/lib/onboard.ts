@@ -5,7 +5,7 @@
  */
 
 export type OnboardTarget = {
-  /** The hub's websocket address, like wss://hub.quirq.dev. */
+  /** The hub's websocket address, like wss://data.quirq.dev. */
   server: string;
 };
 

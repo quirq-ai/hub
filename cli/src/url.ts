@@ -1,9 +1,9 @@
 // Hub URLs. A hub remote is always called "hub" and always points at a
 // hub URL:
 //
-//   hub://hub.quirq.dev/notes   a project on a named hub
+//   hub://data.quirq.dev/notes   a project on a named hub
 //   hub:notes                   a project on the hub you are logged in to
-//                                 (hub.quirq.dev unless you chose another)
+//                                 (data.quirq.dev unless you chose another)
 //
 // URLs we write always name the host, so a clone keeps working whatever server
 // the CLI is logged in to later.
@@ -32,7 +32,7 @@ function local(host: string) {
 // https and for a hub on this machine (a test server), "ask" for any other
 // host over https, so the person says yes at a terminal first. Anything else,
 // plain http to another machine above all, is refused with the reason.
-export const DEFAULT_HUB_HOST = 'hub.quirq.dev';
+export const DEFAULT_HUB_HOST = 'data.quirq.dev';
 export function githubTokenTarget(url: string): 'send' | 'ask' {
   const u = new URL(url);
   if (u.username || u.password) throw new Error('a sign-in address with a login in it is refused');

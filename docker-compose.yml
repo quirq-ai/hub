@@ -1,7 +1,7 @@
 # A hub server (one team) behind a Caddy TLS front.
 #
 #   docker compose up -d --build                           plain HTTP on :80
-#   SPACEHUB_DOMAIN=hub.example.com docker compose up -d   automatic HTTPS
+#   SPACEHUB_DOMAIN=data.quirq.dev docker compose up -d    automatic HTTPS
 #   SPACEHUB_HUB_NAME="Acme" names the team's hub (owners can rename it in Settings)
 #   SPACEHUB_ACCOUNTS=open lets people pick a name instead of signing in with GitHub
 #   SPACEHUB_GITHUB_CLIENT_ID=... SPACEHUB_GITHUB_CLIENT_SECRET=... sign in with the hub's
@@ -9,7 +9,7 @@
 #   SPACEHUB_SECRET_KEY=$(openssl rand -base64 32) turn on workers launched from chats on
 #   each person's own runner (README, Workers on your own runners)
 #
-# Clients: hub auth login --server wss://hub.example.com   (with the GitHub account gh is logged in to)
+# Clients: hub auth login --server wss://data.quirq.dev   (with the GitHub account gh is logged in to)
 # The first person to sign in owns the hub and adds the others (hub member add).
 # Admin (SQL, logs) stays inside the container:
 #   docker compose exec hub spacetime --root-dir /data logs --server http://127.0.0.1:3001 spacehub

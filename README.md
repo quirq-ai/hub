@@ -28,7 +28,7 @@ hub so that everyone who signs in is a member (`hub settings --join open`).
 
 ```sh
 d="$(mktemp -d)" && git clone -q --depth 1 https://github.com/quirq-ai/hub "$d" && "$d/scripts/install-cli.sh"
-hub auth login --server wss://hub.example.com    # with the GitHub account gh is logged in to
+hub auth login --server wss://data.quirq.dev     # with the GitHub account gh is logged in to
 cd path/to/your-repo && hub project create notes --source . --push
 hub project clone notes                          # on another machine, or for a teammate
 cd notes && hub project sync --watch --auto      # keep every copy in sync
@@ -38,7 +38,7 @@ The CLI is `hub`; it keeps its login in `~/.hub`. Git talks to the hub through
 `git-remote-hub`, on a remote named `hub`, so `origin` stays free for GitHub:
 
 ```sh
-git clone -o hub hub://hub.example.com/notes
+git clone -o hub hub://data.quirq.dev/notes
 git push hub main
 git pull hub main
 ```
@@ -122,8 +122,8 @@ docker build -t hub-server .
 docker run -d --name hub -p 3000:3000 -v hub-data:/data -e SPACEHUB_HUB_NAME="Acme" hub-server
 ```
 
-With HTTPS: `SPACEHUB_DOMAIN=hub.example.com docker compose up -d --build`.
-Clients then sign in with `--server wss://hub.example.com`.
+With HTTPS: `SPACEHUB_DOMAIN=data.quirq.dev docker compose up -d --build`.
+Clients then sign in with `--server wss://data.quirq.dev`.
 
 Inside the container SpacetimeDB listens only on `127.0.0.1:3001`. The one
 public port is a Caddy allowlist: the two client endpoints, `/healthz`,
