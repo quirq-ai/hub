@@ -1,14 +1,14 @@
-// Hub URLs. A hub remote is always called "quirq" and always points at a
-// quirq URL:
+// Hub URLs. A hub remote is always called "hub" and always points at a
+// hub URL:
 //
-//   quirq://hub.quirq.dev/notes   a project on a named hub
-//   quirq:notes                   a project on the hub you are logged in to
+//   hub://hub.quirq.dev/notes   a project on a named hub
+//   hub:notes                   a project on the hub you are logged in to
 //                                 (hub.quirq.dev unless you chose another)
 //
 // URLs we write always name the host, so a clone keeps working whatever server
 // the CLI is logged in to later.
-export const SCHEME = 'quirq';
-export const REMOTE = 'quirq';
+export const SCHEME = 'hub';
+export const REMOTE = 'hub';
 
 const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::\d{1,5})?$|^\[::1\](?::\d{1,5})?$/;
 const PART = /^[^/\s:@]+$/;
@@ -57,7 +57,7 @@ export function hubUrl(server: string, project: string): string {
 }
 
 export function parseHubUrl(raw: string): HubUrl | null {
-  const m = /^quirq:(\/\/)?(.*)$/.exec(raw.trim());
+  const m = /^hub:(\/\/)?(.*)$/.exec(raw.trim());
   if (!m) return null;
   const parts = m[2].replace(/\/+$/, '').replace(/\.git$/, '').split('/');
   let server: string | undefined;

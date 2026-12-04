@@ -73,7 +73,7 @@ function CloneProject({ place }: { place: Place }) {
     <div className="popover-title">Clone {name}</div>
     <CommandTabs tabs={[
       { label: "hub", lines: [`hub project clone ${name}`] },
-      { label: "git", lines: [`git clone -o quirq quirq://${location.host}/${name}`] },
+      { label: "git", lines: [`git clone -o hub hub://${location.host}/${name}`] },
     ]} note={<>Then keep it in step as you and others edit: <code>hub project sync --watch --auto</code></>} />
   </>;
 }

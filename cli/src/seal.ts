@@ -23,7 +23,7 @@ export function sealKeyOrOff(env: Record<string, string | undefined> = process.e
   try {
     return sealKey(env);
   } catch (err) {
-    warn(`spacehub-web: SPACEHUB_SECRET_KEY is set but not usable (${err instanceof Error ? err.message : String(err)}); connecting runners is off until it is fixed.`);
+    warn(`hub-web: SPACEHUB_SECRET_KEY is set but not usable (${err instanceof Error ? err.message : String(err)}); connecting runners is off until it is fixed.`);
     return null;
   }
 }

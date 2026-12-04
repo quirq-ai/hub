@@ -21,7 +21,7 @@ import { planRefs, pushPlan, readRefs } from './refplan';
 export class Fail extends Error {}
 
 const GIT_TIMEOUT_MS = 30 * 60 * 1000;
-// git finds git-remote-quirq on PATH; also look next to this bundle.
+// git finds git-remote-hub on PATH; also look next to this bundle.
 const HELPER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../bin');
 
 // git runs on repositories from anywhere: it never sees the xo key or the
@@ -69,7 +69,7 @@ export function githubApi(): GithubApi {
 
 async function getJson(api: GithubApi, url: string): Promise<{ status: number; body: unknown }> {
   const res = await fetch(`${api.base}${url}`, {
-    headers: { accept: 'application/vnd.github+json', 'user-agent': 'spacehub', ...(api.token ? { authorization: `Bearer ${api.token}` } : {}) },
+    headers: { accept: 'application/vnd.github+json', 'user-agent': 'quirq-hub', ...(api.token ? { authorization: `Bearer ${api.token}` } : {}) },
     signal: AbortSignal.timeout(15_000),
   });
   return { status: res.status, body: res.ok ? await res.json() : null };
@@ -146,7 +146,7 @@ export interface MirrorResult {
 // identity in `pushEnv` (SPACEHUB_TOKEN). `conn` is that identity's
 // connection: it reads the hub's refs and records ref_sync rows.
 export async function mirrorProject(conn: Conn, project: { id: bigint; name: string }, cloneUrl: string, pushEnv: Record<string, string>): Promise<MirrorResult> {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'spacehub-mirror-'));
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'hub-mirror-'));
   try {
     const repo = path.join(tmp, 'repo.git');
     await run('git', ['clone', '--bare', '--quiet', cloneUrl, repo]);
@@ -157,7 +157,7 @@ export async function mirrorProject(conn: Conn, project: { id: bigint; name: str
       return new Map(rows.map(r => [r.ref, r.githubOid]));
     });
     const plan = await planRefs(repo, github, hub, last);
-    const moved = await pushPlan(repo, `quirq:${project.name}`, plan, { ...pushEnv, SPACEHUB_HOME: path.join(tmp, 'home') });
+    const moved = await pushPlan(repo, `hub:${project.name}`, plan, { ...pushEnv, SPACEHUB_HOME: path.join(tmp, 'home') });
     const records = [
       ...plan.synced.map(s => ({ ref: s.ref, githubOid: s.oid, status: 'synced' })),
       ...plan.update.filter(u => moved.get(u.ref)).map(u => ({ ref: u.ref, githubOid: u.oid, status: 'synced' })),

@@ -152,7 +152,7 @@ export function appendTurns(input: AppendInput): { commit: string; objects: NewO
     return add('tree', serializeTree([...entries.filter(other => other.name !== name), entry]));
   };
   const newRoot = replace(root, log.split('/'));
-  const who = `${input.author.replace(/[<>\n]/g, '')} <${input.author.replace(/[<>\n\s]/g, '')}@spacehub> ${Math.floor(input.now)} +0000`;
+  const who = `${input.author.replace(/[<>\n]/g, '')} <${input.author.replace(/[<>\n\s]/g, '')}@hub> ${Math.floor(input.now)} +0000`;
   const subject = `chat: ${input.turns.length === 1 ? '1 message' : `${input.turns.length} messages`} in ${log}`;
   const commit = add('commit', encoder.encode(`tree ${newRoot}\nparent ${input.head}\nauthor ${who}\ncommitter ${who}\n\n${subject}\n\nSaved from the hub's app.\n`));
   return { commit, objects, log, subject };
@@ -209,7 +209,7 @@ export function addFiles(input: AddInput): { commit: string; objects: NewObject[
     added.push(path);
   }
   if (!added.length) return { commit: '', objects: [], added };
-  const who = `${input.author.replace(/[<>\n]/g, '')} <${input.author.replace(/[<>\n\s]/g, '')}@spacehub> ${Math.floor(input.now)} +0000`;
+  const who = `${input.author.replace(/[<>\n]/g, '')} <${input.author.replace(/[<>\n\s]/g, '')}@hub> ${Math.floor(input.now)} +0000`;
   const commit = add('commit', encoder.encode(`tree ${root}\n${input.head ? `parent ${input.head}\n` : ''}author ${who}\ncommitter ${who}\n\n${input.message}\n`));
   return { commit, objects: [...objects.values()], added };
 }

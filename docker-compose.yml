@@ -1,32 +1,33 @@
-# spacehub server behind a Caddy TLS front.
+# A hub server (one team) behind a Caddy TLS front.
 #
 #   docker compose up -d --build                           plain HTTP on :80
 #   SPACEHUB_DOMAIN=hub.example.com docker compose up -d   automatic HTTPS
-#   SPACEHUB_XO_KEY=... (32+ characters) also turns on xo.quirq.dev's API (README, xo);
-#   SPACEHUB_ACCOUNTS=open|xo changes how people sign up (default github)
+#   SPACEHUB_HUB_NAME="Acme" names the team's hub (owners can rename it in Settings)
+#   SPACEHUB_ACCOUNTS=open lets people pick a name instead of signing in with GitHub
 #   SPACEHUB_GITHUB_CLIENT_ID=... SPACEHUB_GITHUB_CLIENT_SECRET=... sign in with the hub's
 #   GitHub OAuth App (README, Sign up with GitHub)
 #   SPACEHUB_SECRET_KEY=$(openssl rand -base64 32) turn on workers launched from chats on
 #   each person's own runner (README, Workers on your own runners)
 #
-# Clients: spacehub auth login --server wss://hub.example.com   (with the GitHub account gh is logged in to)
+# Clients: hub auth login --server wss://hub.example.com   (with the GitHub account gh is logged in to)
+# The first person to sign in owns the hub and adds the others (hub member add).
 # Admin (SQL, logs) stays inside the container:
-#   docker compose exec spacehub spacetime --root-dir /data logs --server http://127.0.0.1:3001 spacehub
+#   docker compose exec hub spacetime --root-dir /data logs --server http://127.0.0.1:3001 spacehub
 services:
-  spacehub:
+  hub:
     build:
       context: .
       target: server
-    image: spacehub-server
+    image: hub-server
     environment:
       SPACEHUB_DB: ${SPACEHUB_DB:-spacehub}
       SPACEHUB_ACCOUNTS: ${SPACEHUB_ACCOUNTS:-github}
-      SPACEHUB_XO_KEY: ${SPACEHUB_XO_KEY:-}  # empty: the xo API stays off
+      SPACEHUB_HUB_NAME: ${SPACEHUB_HUB_NAME:-}  # empty: name it in Settings
       SPACEHUB_GITHUB_CLIENT_ID: ${SPACEHUB_GITHUB_CLIENT_ID:-}  # both empty: sign in with gh's token
       SPACEHUB_GITHUB_CLIENT_SECRET: ${SPACEHUB_GITHUB_CLIENT_SECRET:-}
       SPACEHUB_SECRET_KEY: ${SPACEHUB_SECRET_KEY:-}  # empty: connecting runners stays off
     volumes:
-      - spacehub-data:/data
+      - hub-data:/data
     restart: unless-stopped
 
   proxy:
@@ -40,9 +41,9 @@ services:
       - "${SPACEHUB_HTTP_PORT:-80}:80"
       - "${SPACEHUB_HTTPS_PORT:-443}:443"
     depends_on:
-      - spacehub
+      - hub
     restart: unless-stopped
 
 volumes:
-  spacehub-data:
+  hub-data:
   caddy-data:

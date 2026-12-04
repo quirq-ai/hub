@@ -82,7 +82,7 @@ export async function githubUser(api: GithubApi, token: string): Promise<{ id: n
   let res: Response;
   try {
     res = await fetch(`${api.base}/user`, {
-      headers: { accept: 'application/vnd.github+json', 'user-agent': 'spacehub', authorization: `Bearer ${token}` },
+      headers: { accept: 'application/vnd.github+json', 'user-agent': 'quirq-hub', authorization: `Bearer ${token}` },
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     });
@@ -106,7 +106,7 @@ export async function appUser(api: GithubApi, app: OAuthApp, token: string): Pro
       method: 'POST',
       headers: {
         accept: 'application/vnd.github+json',
-        'user-agent': 'spacehub',
+        'user-agent': 'quirq-hub',
         'content-type': 'application/json',
         authorization: `Basic ${Buffer.from(`${app.clientId}:${app.clientSecret}`).toString('base64')}`,
       },
@@ -118,7 +118,7 @@ export async function appUser(api: GithubApi, app: OAuthApp, token: string): Pro
     throw new Reply(502, 'GitHub did not answer; try again');
   }
   if (res.status === 404 || res.status === 422) {
-    throw new Reply(401, 'GitHub did not take that token as one made for this hub\'s sign-in; run spacehub auth login again');
+    throw new Reply(401, 'GitHub did not take that token as one made for this hub\'s sign-in; run hub auth login again');
   }
   if (res.status === 401) throw new Reply(502, 'GitHub refused this hub\'s OAuth App (check its client id and secret)');
   if (!res.ok) throw new Reply(502, `GitHub answered ${res.status} when asked whose token this is`);
@@ -221,7 +221,7 @@ async function pollDevice(cfg: SignInConfig, app: OAuthApp, session: unknown) {
   const p = typeof session === 'string' ? pending.get(session) : undefined;
   if (!p || p.until <= now) {
     if (typeof session === 'string') pending.delete(session);
-    throw new Reply(410, 'this sign-in ran out or is unknown here; run spacehub auth login again');
+    throw new Reply(410, 'this sign-in ran out or is unknown here; run hub auth login again');
   }
   if (now < p.next) return { status: 'pending', interval: p.interval };
   p.next = now + p.interval * 1000;
@@ -240,7 +240,7 @@ async function pollDevice(cfg: SignInConfig, app: OAuthApp, session: unknown) {
   }
   pending.delete(session as string);
   if (poll.kind === 'denied') throw new Reply(403, 'sign-in was cancelled on GitHub');
-  if (poll.kind === 'expired') throw new Reply(410, 'the code ran out before it was entered; run spacehub auth login again');
+  if (poll.kind === 'expired') throw new Reply(410, 'the code ran out before it was entered; run hub auth login again');
   return { status: 'done', ...(await signInUser(cfg, await appUser(cfg.github, app, poll.token))) };
 }
 
@@ -270,7 +270,7 @@ export async function handleSignIn(cfg: SignInConfig | null, req: http.IncomingM
       json(res, 200, await startDevice(cfg, cfg.app!));
       return true;
     }
-    if (cfg.app) throw new Reply(403, 'this hub signs in with a code from GitHub, not a token: update spacehub (git pull, then scripts/install-cli.sh)');
+    if (cfg.app) throw new Reply(403, 'this hub signs in with a code from GitHub, not a token: update the hub CLI (git pull, then scripts/install-cli.sh)');
     const m = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '');
     if (!m) throw new Reply(401, 'send a GitHub token as "Authorization: Bearer <token>"');
     json(res, 200, await signIn(cfg, m[1]));
@@ -278,7 +278,7 @@ export async function handleSignIn(cfg: SignInConfig | null, req: http.IncomingM
     // A database refusal that signIn did not turn into a 409 is not shown as it is.
     if (err instanceof Reply) json(res, err.status, { error: err.status === 530 ? 'the hub database refused this' : err.message });
     else {
-      process.stderr.write(`spacehub-web: github sign-in: ${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`hub-web: github sign-in: ${err instanceof Error ? err.message : String(err)}\n`);
       json(res, 500, { error: 'internal error' });
     }
   }

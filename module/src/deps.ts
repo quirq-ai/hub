@@ -5,7 +5,7 @@
 //   { "<path>": { "url": "https://github.com/<owner>/<repo>", "commit-hash": "<40 hex>" }, ... }
 //
 // The app shows each pin linked to the hub project that holds the repository
-// (one imported or mirrored from that GitHub URL, or a quirq:// URL), and
+// (one imported or mirrored from that GitHub URL, or a hub:// URL), and
 // whether the pin is that project's newest commit.
 //
 //   GET /api?project=&view=deps
@@ -63,9 +63,9 @@ export function githubRepo(url: string): string {
   return m ? `https://github.com/${m[1]}/${m[2]}`.toLowerCase() : '';
 }
 
-/** The project of a quirq://<host>/<project> URL; '' otherwise. */
+/** The project of a hub://<host>/<project> URL; '' otherwise. */
 function hubProject(url: string): string {
-  const m = /^quirq:\/\/[^/]+\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i.exec(url.trim());
+  const m = /^hub:\/\/[^/]+\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i.exec(url.trim());
   return m ? m[1] : '';
 }
 

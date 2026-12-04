@@ -191,17 +191,17 @@ export function startHubBackups(cfg: HubBackupConfig, log: (line: string) => voi
     try {
       const s = await backupHub(cfg, at);
       last = { at, ms: Date.now() - at, ok: true, snapshot: s.id, bytes: s.bytes, copied: s.copied };
-      log(`spacehub-web: backed up the hub: ${s.id} (${Math.ceil(s.bytes / 1024 ** 2)} MB, ${Math.ceil(s.copied / 1024 ** 2)} MB of it copied, keeping ${cfg.keep})`);
+      log(`hub-web: backed up the hub: ${s.id} (${Math.ceil(s.bytes / 1024 ** 2)} MB, ${Math.ceil(s.copied / 1024 ** 2)} MB of it copied, keeping ${cfg.keep})`);
     } catch (err) {
       const error = (err instanceof Error ? err.message : String(err)).slice(0, 500);
       last = { at, ms: Date.now() - at, ok: false, error };
-      log(`spacehub-web: hub backup failed, earlier backups are kept: ${error}`);
+      log(`hub-web: hub backup failed, earlier backups are kept: ${error}`);
     } finally {
       startedAt = undefined;
       try {
         fs.writeFileSync(lastFile, JSON.stringify(last) + '\n', { mode: 0o600 });
       } catch (err) {
-        log(`spacehub-web: could not keep the last backup's result: ${err instanceof Error ? err.message : String(err)}`);
+        log(`hub-web: could not keep the last backup's result: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   };

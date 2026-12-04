@@ -1,4 +1,4 @@
-// spacehub doctor: is this machine set up? Where the CLI is installed, whether
+// hub doctor: is this machine set up? Where the CLI is installed, whether
 // the shell finds it, whether the install survives a restart, whether it
 // matches the hub, and who it is signed in as. Each check says what to run
 // when it fails. The checks are pure (tested); cli.ts gathers the facts.
@@ -15,10 +15,10 @@ export interface Check {
   fix?: string[]; // lines to run, or to read, to fix it
 }
 
-// The folder npm links `spacehub` into. Run through that link, it is the
+// The folder npm links `hub` into. Run through that link, it is the
 // script's own folder; run from inside the package (a checkout's cli/bin, or
 // node dist/cli.mjs), it is npm's bin folder for a global install
-// (<prefix>/lib/node_modules/spacehub -> <prefix>/bin), else the package's bin.
+// (<prefix>/lib/node_modules/quirq-hub -> <prefix>/bin), else the package's bin.
 export function binDir(packageDir: string, script: string, platform: string = process.platform): string {
   const scriptDir = path.dirname(path.resolve(script));
   if (!isInside(scriptDir, packageDir)) return scriptDir;
@@ -88,9 +88,9 @@ export function pathFix(dir: string, shell: string | undefined, platform: string
   return [`echo '${line}' >> ${rc}`, line];
 }
 
-// Does the shell find this spacehub? `found` is what PATH finds, first first.
+// Does the shell find this hub CLI? `found` is what PATH finds, first first.
 export function pathCheck(bin: string, found: string[], shell: string | undefined, platform: string = process.platform): Check {
-  const mine = path.join(bin, 'spacehub');
+  const mine = path.join(bin, 'hub');
   const first = found[0];
   if (first && sameCommand(first, mine, platform)) return { name: 'PATH', level: 'ok', text: `${bin} is on PATH` };
   if (first) {
@@ -101,11 +101,11 @@ export function pathCheck(bin: string, found: string[], shell: string | undefine
       fix: pathFix(bin, shell, platform),
     };
   }
-  return { name: 'PATH', level: 'fail', text: `${bin} is not on PATH, so your shell cannot find spacehub. Add it:`, fix: pathFix(bin, shell, platform) };
+  return { name: 'PATH', level: 'fail', text: `${bin} is not on PATH, so your shell cannot find hub. Add it:`, fix: pathFix(bin, shell, platform) };
 }
 
-// Is `found` this install's spacehub? On Windows npm's launchers are
-// spacehub.cmd and spacehub.ps1 beside the extensionless one, and paths
+// Is `found` this install's hub? On Windows npm's launchers are
+// hub.cmd and hub.ps1 beside the extensionless one, and paths
 // ignore case.
 function sameCommand(found: string, mine: string, platform: string) {
   if (platform !== 'win32') return realpath(found) === realpath(mine);

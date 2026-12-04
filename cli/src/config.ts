@@ -1,4 +1,4 @@
-// Where spacehub lives and who you are there. Stored in ~/.spacehub/config.json
+// Where the hub lives and who you are there. Stored in ~/.hub/config.json
 // (override the folder with SPACEHUB_HOME). Tokens are kept per server because
 // each SpacetimeDB server issues its own identities.
 import fs from 'node:fs';
@@ -21,7 +21,7 @@ export const DEFAULT_SERVER = 'wss://hub.quirq.dev';
 export const DEFAULT_DATABASE = 'spacehub';
 
 function home() {
-  return process.env.SPACEHUB_HOME ?? path.join(os.homedir(), '.spacehub');
+  return process.env.SPACEHUB_HOME ?? path.join(os.homedir(), '.hub');
 }
 
 export function configFile() {
@@ -46,7 +46,7 @@ export function normalizeServer(url: string) {
   return url.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:').replace(/\/+$/, '');
 }
 
-// `server` (from a remote's quirq URL) wins over the configured one. A URL
+// `server` (from a remote's hub URL) wins over the configured one. A URL
 // can name any host, so SPACEHUB_TOKEN goes only to the configured server;
 // another host gets only the token saved for it.
 export function loadConfig(server?: string): Config {

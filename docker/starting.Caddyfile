@@ -9,5 +9,5 @@
 }
 
 :{$PORT:3000} {
-	respond "spacehub is starting" 503
+	respond "hub is starting" 503
 }

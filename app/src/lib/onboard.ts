@@ -24,7 +24,7 @@ export function onboardPrompt({ server }: OnboardTarget): string {
     `3. Sign in: \`hub auth login --server ${server}\`. If it is a GitHub sign-in and \`gh\` is not logged in yet, run \`gh auth login\` first. If \`SPACEHUB_TOKEN\` is already set, skip this. Confirm with \`hub auth status\`; only owners can create agents.`,
     '4. Create the agent: `hub agent create <name> -d "<what it does>"`. It joins the team and can push to every project.',
     "5. Check it: `hub agent view <name>`.",
-    "6. Write its instructions: `hub project clone <name>`, fill in SOUL.md, IDENTITY.md, AGENTS.md, MEMORY.md, USER.md and TOOLS.md from what I told you it should do, then commit and `git push quirq main`.",
+    "6. Write its instructions: `hub project clone <name>`, fill in SOUL.md, IDENTITY.md, AGENTS.md, MEMORY.md, USER.md and TOOLS.md from what I told you it should do, then commit and `git push hub main`.",
     "7. Run it: `hub agent run <name>` keeps its home and every project in sync and shows it as running on the hub. It is long-running, so start it in the background (or tell me the command if this machine is not where it should live), and restart it if it exits. Exit status 2 means every project is paused on a conflict and needs me.",
     "",
     `When you are done, tell me the agent's name and its page: ${server.replace(/^ws/, "http")}/<name>.`,

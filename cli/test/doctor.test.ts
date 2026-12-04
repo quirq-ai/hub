@@ -1,4 +1,4 @@
-// spacehub doctor's checks, the PATH lines install-cli.sh prints, and the
+// hub doctor's checks, the PATH lines install-cli.sh prints, and the
 // help added under a permission refusal (npm test).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { permissionHelp, isRefusal } from '../src/permission.ts';
 const root = path.join(import.meta.dirname, '../..');
 
 function tmp() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'spacehub-doctor-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'hub-doctor-'));
 }
 
 function executable(file: string, body = '#!/bin/sh\n') {
@@ -22,22 +22,22 @@ function executable(file: string, body = '#!/bin/sh\n') {
 }
 
 test('the bin folder is the link npm made, or npm\'s bin for a global install', () => {
-  const pkg = '/home/u/.local/lib/node_modules/spacehub';
-  assert.equal(binDir(pkg, '/home/u/.local/bin/spacehub', 'linux'), '/home/u/.local/bin');
-  assert.equal(binDir(pkg, `${pkg}/bin/spacehub`, 'linux'), '/home/u/.local/bin');
-  assert.equal(binDir('/src/space-hub/cli', '/src/space-hub/cli/bin/spacehub', 'linux'), '/src/space-hub/cli/bin');
-  assert.equal(binDir('C:/npm/node_modules/spacehub', 'C:/npm/node_modules/spacehub/bin/spacehub', 'win32'), 'C:/npm');
+  const pkg = '/home/u/.local/lib/node_modules/quirq-hub';
+  assert.equal(binDir(pkg, '/home/u/.local/bin/hub', 'linux'), '/home/u/.local/bin');
+  assert.equal(binDir(pkg, `${pkg}/bin/hub`, 'linux'), '/home/u/.local/bin');
+  assert.equal(binDir('/src/space-hub/cli', '/src/space-hub/cli/bin/hub', 'linux'), '/src/space-hub/cli/bin');
+  assert.equal(binDir('C:/npm/node_modules/quirq-hub', 'C:/npm/node_modules/quirq-hub/bin/hub', 'win32'), 'C:/npm');
 });
 
 test('PATH lookup finds executables in order and skips the rest', () => {
   const dir = tmp();
-  executable(path.join(dir, 'a/spacehub'));
-  executable(path.join(dir, 'b/spacehub'));
-  fs.writeFileSync(path.join(dir, 'c-spacehub'), '', { mode: 0o644 });
+  executable(path.join(dir, 'a/hub'));
+  executable(path.join(dir, 'b/hub'));
+  fs.writeFileSync(path.join(dir, 'c-hub'), '', { mode: 0o644 });
   fs.mkdirSync(path.join(dir, 'c'));
-  fs.writeFileSync(path.join(dir, 'c/spacehub'), '', { mode: 0o644 });
+  fs.writeFileSync(path.join(dir, 'c/hub'), '', { mode: 0o644 });
   const PATH = ['', path.join(dir, 'c'), path.join(dir, 'a'), path.join(dir, 'missing'), path.join(dir, 'b')].join(path.delimiter);
-  assert.deepEqual(findOnPath('spacehub', PATH, 'linux'), [path.join(dir, 'a/spacehub'), path.join(dir, 'b/spacehub')]);
+  assert.deepEqual(findOnPath('hub', PATH, 'linux'), [path.join(dir, 'a/hub'), path.join(dir, 'b/hub')]);
 });
 
 test('the PATH fix is the exact line, for the user\'s shell', () => {
@@ -51,19 +51,19 @@ test('the PATH fix is the exact line, for the user\'s shell', () => {
   assert.deepEqual(pathFix('/home/u/.local/bin', '/usr/bin/fish'), ['fish_add_path /home/u/.local/bin']);
 });
 
-test('the PATH check passes, fails with the line to add, or names the spacehub that shadows this one', () => {
+test('the PATH check passes, fails with the line to add, or names the hub that shadows this one', () => {
   const dir = tmp();
   const bin = path.join(dir, 'mine');
-  executable(path.join(bin, 'spacehub'));
-  executable(path.join(dir, 'other/spacehub'));
-  assert.equal(pathCheck(bin, [path.join(bin, 'spacehub')], '/bin/bash').level, 'ok');
+  executable(path.join(bin, 'hub'));
+  executable(path.join(dir, 'other/hub'));
+  assert.equal(pathCheck(bin, [path.join(bin, 'hub')], '/bin/bash').level, 'ok');
   const missing = pathCheck(bin, [], '/bin/bash');
   assert.equal(missing.level, 'fail');
   assert.match(missing.text, /is not on PATH/);
   assert.ok(missing.fix?.includes(`export PATH="${bin}:$PATH"`));
-  const shadowed = pathCheck(bin, [path.join(dir, 'other/spacehub'), path.join(bin, 'spacehub')], '/bin/zsh');
+  const shadowed = pathCheck(bin, [path.join(dir, 'other/hub'), path.join(bin, 'hub')], '/bin/zsh');
   assert.equal(shadowed.level, 'warn');
-  assert.ok(shadowed.text.includes(path.join(dir, 'other/spacehub')));
+  assert.ok(shadowed.text.includes(path.join(dir, 'other/hub')));
 });
 
 test('on Windows the PATH fix is PowerShell, whatever the shell', () => {
@@ -81,11 +81,11 @@ test('on Windows the PATH fix is PowerShell, whatever the shell', () => {
 
 test('on Windows the PATH check knows npm\'s launchers and ignores case', () => {
   const bin = 'C:\\Users\\u\\AppData\\Roaming\\npm';
-  for (const launcher of ['spacehub.cmd', 'spacehub.ps1', 'spacehub', 'SPACEHUB.CMD']) {
+  for (const launcher of ['hub.cmd', 'hub.ps1', 'hub', 'HUB.CMD']) {
     assert.equal(pathCheck(bin, [`${bin}\\${launcher}`], undefined, 'win32').level, 'ok', launcher);
   }
-  assert.equal(pathCheck(bin.toLowerCase(), [`${bin}\\spacehub.cmd`], undefined, 'win32').level, 'ok');
-  const shadowed = pathCheck(bin, ['C:\\other\\spacehub.cmd'], undefined, 'win32');
+  assert.equal(pathCheck(bin.toLowerCase(), [`${bin}\\hub.cmd`], undefined, 'win32').level, 'ok');
+  const shadowed = pathCheck(bin, ['C:\\other\\hub.cmd'], undefined, 'win32');
   assert.equal(shadowed.level, 'warn');
   assert.match(shadowed.fix?.[1] ?? '', /^\$env:Path = /);
   const missing = pathCheck(bin, [], undefined, 'win32');
@@ -96,18 +96,18 @@ test('on Windows the PATH check knows npm\'s launchers and ignores case', () => 
 test('on Windows the reinstall is the PowerShell command', () => {
   assert.equal(reinstallCommand('linux'), REINSTALL);
   assert.equal(reinstallCommand('win32'), UPDATE_COMMAND_WINDOWS);
-  assert.deepEqual(restartCheck('/tmp/x/node_modules/spacehub', '/home/u', '/tmp', 'win32').fix, [UPDATE_COMMAND_WINDOWS]);
-  assert.deepEqual(restartCheck('/tmp/x/node_modules/spacehub', '/home/u', '/tmp', 'linux').fix, [REINSTALL]);
+  assert.deepEqual(restartCheck('/tmp/x/node_modules/quirq-hub', '/home/u', '/tmp', 'win32').fix, [UPDATE_COMMAND_WINDOWS]);
+  assert.deepEqual(restartCheck('/tmp/x/node_modules/quirq-hub', '/home/u', '/tmp', 'linux').fix, [REINSTALL]);
 });
 
 test('an install under home survives restarts; outside it is a warning; a temp folder fails', () => {
-  assert.equal(restartCheck('/home/u/.local/lib/node_modules/spacehub', '/home/u', '/tmp').level, 'ok');
-  const opt = restartCheck('/opt/nvm/versions/node/v22/lib/node_modules/spacehub', '/home/u', '/tmp');
+  assert.equal(restartCheck('/home/u/.local/lib/node_modules/quirq-hub', '/home/u', '/tmp').level, 'ok');
+  const opt = restartCheck('/opt/nvm/versions/node/v22/lib/node_modules/quirq-hub', '/home/u', '/tmp');
   assert.equal(opt.level, 'warn');
-  assert.ok(opt.text.includes('/opt/nvm/versions/node/v22/lib/node_modules/spacehub'));
+  assert.ok(opt.text.includes('/opt/nvm/versions/node/v22/lib/node_modules/quirq-hub'));
   assert.match(opt.fix?.[0] ?? '', /install-cli\.sh" --prefix ~\/\.local$/);
-  assert.equal(restartCheck('/tmp/x/lib/node_modules/spacehub', '/home/u', '/tmp').level, 'fail');
-  assert.equal(restartCheck('/home/u-other/spacehub', '/home/u', '/tmp').level, 'warn');
+  assert.equal(restartCheck('/tmp/x/lib/node_modules/quirq-hub', '/home/u', '/tmp').level, 'fail');
+  assert.equal(restartCheck('/home/u-other/hub', '/home/u', '/tmp').level, 'warn');
 });
 
 test('the hub check shows both protocols, or why it failed', () => {
@@ -127,10 +127,10 @@ test('the account check names the person and their role', () => {
 
 test('the report lines up the checks and their fixes, and sums up', () => {
   const text = report([
-    { name: 'CLI', level: 'ok', text: 'spacehub 0.4.0' },
+    { name: 'CLI', level: 'ok', text: 'hub 0.4.0' },
     { name: 'PATH', level: 'fail', text: 'not on PATH', fix: ['export PATH="/b:$PATH"'] },
   ]);
-  assert.equal(text, 'ok    CLI   spacehub 0.4.0\nFAIL  PATH  not on PATH\n            export PATH="/b:$PATH"\n\n1 problem to fix');
+  assert.equal(text, 'ok    CLI   hub 0.4.0\nFAIL  PATH  not on PATH\n            export PATH="/b:$PATH"\n\n1 problem to fix');
   assert.ok(report([{ name: 'CLI', level: 'ok', text: '' }]).endsWith('all good'));
   assert.ok(report([{ name: 'CLI', level: 'warn', text: '' }]).endsWith('works, with a warning to look at'));
 });
@@ -156,7 +156,7 @@ function install(args: string[], env: { home: string; path?: string; shell?: str
     `#!/usr/bin/env bash
 set -e
 case "$1" in
-  pack) echo spacehub-0.1.0.tgz ;;
+  pack) echo hub-0.1.0.tgz ;;
   prefix) echo "${npmPrefix}" ;;
   install)
     prefix="${npmPrefix}"; global=""
@@ -164,7 +164,7 @@ case "$1" in
       case "$1" in --global) global=1 ;; --prefix) prefix="$2"; shift ;; --prefix=*) prefix="\${1#--prefix=}" ;; esac
       shift
     done
-    if [ -n "$global" ]; then mkdir -p "$prefix/bin"; printf '#!/bin/sh\\n' > "$prefix/bin/spacehub"; chmod +x "$prefix/bin/spacehub"; fi ;;
+    if [ -n "$global" ]; then mkdir -p "$prefix/bin"; printf '#!/bin/sh\\n' > "$prefix/bin/hub"; chmod +x "$prefix/bin/hub"; fi ;;
 esac
 `
   );
@@ -175,28 +175,28 @@ esac
   });
 }
 
-test('install-cli.sh prints the exact PATH line when the shell cannot find spacehub', () => {
+test('install-cli.sh prints the exact PATH line when the shell cannot find hub', () => {
   const home = tmp();
   const output = install(['--prefix', path.join(home, '.local')], { home });
   const bin = path.join(home, '.local/bin');
-  assert.ok(output.includes(`Installed spacehub in ${bin}, which is not on your PATH yet.`), output);
+  assert.ok(output.includes(`Installed hub in ${bin}, which is not on your PATH yet.`), output);
   assert.ok(output.includes(`  echo 'export PATH="${bin}:$PATH"' >> ~/.bashrc\n  export PATH="${bin}:$PATH"\n`), output);
   assert.ok(!output.includes('outside your home folder'), output);
-  assert.ok(output.includes('spacehub doctor'));
+  assert.ok(output.includes('hub doctor'));
 });
 
-test('install-cli.sh just says where spacehub is when PATH already finds it', () => {
+test('install-cli.sh just says where hub is when PATH already finds it', () => {
   const home = tmp();
   const bin = path.join(home, '.local/bin');
   const output = install([`--prefix=${path.join(home, '.local')}`], { home, path: bin, shell: '/bin/zsh' });
-  assert.ok(output.includes(`Installed: ${bin}/spacehub`), output);
+  assert.ok(output.includes(`Installed: ${bin}/hub`), output);
   assert.ok(!output.includes('export PATH'), output);
 });
 
 test('install-cli.sh uses npm\'s own prefix by default, and warns about one outside home', () => {
   const home = tmp();
   const own = install([], { home });
-  assert.ok(own.includes(`Installed spacehub in ${path.join(home, 'npm-default/bin')},`), own);
+  assert.ok(own.includes(`Installed hub in ${path.join(home, 'npm-default/bin')},`), own);
   assert.ok(!own.includes('outside your home folder'), own);
   const elsewhere = tmp();
   const away = install(['--prefix', elsewhere], { home });

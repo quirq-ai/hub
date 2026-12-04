@@ -216,7 +216,7 @@ export function commitFiles(files: Map<string, TemplateFile>, author: string, no
     ...[...folder.folders].map(([name, inner]) => ({ mode: '40000', name, oid: write(inner) })),
   ]));
   const tree = write(root);
-  const who = `${author.replace(/[<>\n]/g, '')} <${author.replace(/[<>\n\s]/g, '')}@spacehub> ${Math.floor(now)} +0000`;
+  const who = `${author.replace(/[<>\n]/g, '')} <${author.replace(/[<>\n\s]/g, '')}@hub> ${Math.floor(now)} +0000`;
   const commit = add('commit', encoder.encode(`tree ${tree}\nauthor ${who}\ncommitter ${who}\n\n${message}\n`));
   return { commit, objects };
 }

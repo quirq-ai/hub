@@ -271,7 +271,7 @@ export async function handleWorkers(cfg: WorkersConfig, deps: WorkersDeps, req: 
           await saveRunner(c.owner, c.url, token, described, 'connect', '');
         }
       } catch (err) {
-        process.stderr.write(`spacehub-web: workers: connecting ${c.url} failed: ${err instanceof Error ? redactToken(err.message, token) : 'unknown error'}\n`);
+        process.stderr.write(`hub-web: workers: connecting ${c.url} failed: ${err instanceof Error ? redactToken(err.message, token) : 'unknown error'}\n`);
         // The runner made a token space-hub will not keep: give it back.
         if (token) { try { await runnerClient(c.url, token).revokeSelf(); } catch { /* it can be revoked on the runner */ } }
         if (!token && err instanceof RunnerError && err.status === 409) return done('full');      // out of tokens
@@ -380,7 +380,7 @@ export async function handleWorkers(cfg: WorkersConfig, deps: WorkersDeps, req: 
           turns: [{ id: crypto.randomUUID(), role: 'user', content: `${launch.message}\n\n${taskMarker(taskId)}`, links: [] }] });
       } catch (err) {
         saved = false;
-        process.stderr.write(`spacehub-web: workers: launched ${taskId} but could not save it to the chat: ${err instanceof Error ? err.message : String(err)}\n`);
+        process.stderr.write(`hub-web: workers: launched ${taskId} but could not save it to the chat: ${err instanceof Error ? err.message : String(err)}\n`);
       }
       return json(res, 201, { task: taskOf(started.task, taskId), result: resultOf(started.result), saved,
         launcher: session.username, mine: true, runner: { id: r.id, name: r.name, kind: r.kind, capabilities: r.capabilities } }), true;
@@ -456,7 +456,7 @@ export async function handleWorkers(cfg: WorkersConfig, deps: WorkersDeps, req: 
   } catch (err) {
     if (err instanceof Reply || err instanceof RunnerError) json(res, err.status, { error: err.message });
     else {
-      process.stderr.write(`spacehub-web: workers: ${err instanceof Error ? err.message : String(err)}\n`);
+      process.stderr.write(`hub-web: workers: ${err instanceof Error ? err.message : String(err)}\n`);
       json(res, 500, { error: 'internal error' });
     }
     return true;

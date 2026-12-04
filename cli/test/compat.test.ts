@@ -21,13 +21,13 @@ test('a hub too old to report its protocol gets the benefit of the doubt', () =>
 
 test('an out-of-date CLI is told how to update', () => {
   const problem = protocolProblem(1, { current: 3, oldest: 2 }, HUB) ?? '';
-  assert.match(problem, /^this spacehub CLI is out of date for the hub at wss:\/\/hub\.example \(it speaks protocol 1; the hub needs 2\)/);
+  assert.match(problem, /^this hub CLI is out of date for the hub at wss:\/\/hub\.example \(it speaks protocol 1; the hub needs 2\)/);
   assert.ok(problem.endsWith(`\n  ${UPDATE_COMMAND}`));
 });
 
 test('an older hub is named as the one to update', () => {
   const problem = protocolProblem(3, { current: 2, oldest: 1 }, HUB) ?? '';
-  assert.match(problem, /^the hub at wss:\/\/hub\.example runs an older spacehub than this CLI \(the hub speaks protocol 2; this CLI 3\)/);
+  assert.match(problem, /^the hub at wss:\/\/hub\.example runs an older hub than this CLI \(the hub speaks protocol 2; this CLI 3\)/);
   assert.ok(!problem.includes(UPDATE_COMMAND));
 });
 
@@ -40,20 +40,20 @@ test('rows the CLI cannot decode are recognized and explained', () => {
 
 test('autosync recognizes either mismatch in the remote helper\'s output', () => {
   for (const problem of [protocolProblem(1, { current: 2, oldest: 2 }, HUB)!, protocolProblem(3, { current: 2, oldest: 1 }, HUB)!]) {
-    assert.equal(hubMismatch(`fatal: quirq: ${problem}\n`), problem);
+    assert.equal(hubMismatch(`fatal: hub: ${problem}\n`), problem);
   }
-  assert.equal(hubMismatch('fatal: quirq: permission denied: alice may not push\n'), null);
+  assert.equal(hubMismatch('fatal: hub: permission denied: alice may not push\n'), null);
   assert.equal(hubMismatch(' ! [rejected]        main -> main (fetch first)\n'), null);
 });
 
 test('the update command reinstalls from a fresh checkout', () => {
-  assert.equal(UPDATE_COMMAND, 'd="$(mktemp -d)" && git clone -q --depth 1 https://github.com/quirq-ai/space-hub "$d" && "$d/scripts/install-cli.sh"');
+  assert.equal(UPDATE_COMMAND, 'd="$(mktemp -d)" && git clone -q --depth 1 https://github.com/quirq-ai/hub "$d" && "$d/scripts/install-cli.sh"');
   assert.equal(updateCommand('linux'), UPDATE_COMMAND);
   assert.equal(updateCommand('darwin'), UPDATE_COMMAND);
 });
 
 test('on Windows the update command is the PowerShell one, and the messages use it', () => {
-  assert.equal(UPDATE_COMMAND_WINDOWS, 'irm https://raw.githubusercontent.com/quirq-ai/space-hub/main/scripts/install-cli.ps1 | iex');
+  assert.equal(UPDATE_COMMAND_WINDOWS, 'irm https://raw.githubusercontent.com/quirq-ai/hub/main/scripts/install-cli.ps1 | iex');
   assert.equal(updateCommand('win32'), UPDATE_COMMAND_WINDOWS);
   assert.ok(protocolProblem(1, { current: 3, oldest: 2 }, HUB, 'win32')!.endsWith(`\n  ${UPDATE_COMMAND_WINDOWS}`));
   assert.ok(unreadableData(HUB, 'win32').endsWith(`\n  ${UPDATE_COMMAND_WINDOWS}`));

@@ -1,4 +1,4 @@
-// quirq:// URLs and which token goes where (npm test).
+// hub:// URLs and which token goes where (npm test).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,12 +8,12 @@ import { githubTokenTarget, hubUrl, parseHubUrl, serverOfHost } from '../src/url
 import { loadConfig, saveToken } from '../src/config.ts';
 
 test('quirq URLs name their hub; short ones mean the logged-in hub', () => {
-  assert.deepEqual(parseHubUrl('quirq://hub.quirq.dev/notes'), { server: 'wss://hub.quirq.dev', project: 'notes' });
-  assert.deepEqual(parseHubUrl('quirq://127.0.0.1:3197/b.git'), { server: 'ws://127.0.0.1:3197', project: 'b' });
-  assert.deepEqual(parseHubUrl('quirq:notes'), { project: 'notes' });
-  for (const bad of ['quirq://a', 'quirq://h/a/b', 'spacehub://h/a', 'quirq://bad host/a', 'https://github.com/a/b', 'quirq://h/a@b'])
+  assert.deepEqual(parseHubUrl('hub://hub.quirq.dev/notes'), { server: 'wss://hub.quirq.dev', project: 'notes' });
+  assert.deepEqual(parseHubUrl('hub://127.0.0.1:3197/b.git'), { server: 'ws://127.0.0.1:3197', project: 'b' });
+  assert.deepEqual(parseHubUrl('hub:notes'), { project: 'notes' });
+  for (const bad of ['hub://a', 'hub://h/a/b', 'spacehub://h/a', 'hub://bad host/a', 'https://github.com/a/b', 'hub://h/a@b'])
     assert.equal(parseHubUrl(bad), null, bad);
-  assert.equal(hubUrl('wss://hub.quirq.dev', 'notes'), 'quirq://hub.quirq.dev/notes');
+  assert.equal(hubUrl('wss://hub.quirq.dev', 'notes'), 'hub://hub.quirq.dev/notes');
 });
 
 test('only this machine gets plain ws://', () => {

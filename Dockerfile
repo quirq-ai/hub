@@ -1,17 +1,17 @@
 # syntax=docker/dockerfile:1.7
 #
-# spacehub images, server and client, from one Dockerfile.
+# hub images, server and client, from one Dockerfile.
 #
-#   docker build -t spacehub-server .                 (server is the default target)
-#   docker run -d -p 3000:3000 -v spacehub-data:/data spacehub-server
+#   docker build -t hub-server .                 (server is the default target)
+#   docker run -d -p 3000:3000 -v hub-data:/data hub-server
 #
-#   docker build --target client -t spacehub .
-#   docker run --rm -it -e SPACEHUB_SERVER=wss://hub.example.com -v spacehub-home:/home/node/.spacehub spacehub auth status
+#   docker build --target client -t hub .
+#   docker run --rm -it -e SPACEHUB_SERVER=wss://hub.example.com -v hub-home:/home/node/.hub hub auth status
 #
-# The server is SpacetimeDB with the spacehub module published on every start,
+# The server is SpacetimeDB with the hub module published on every start,
 # the web service (sign in, sign up, GitHub import) and a built-in allowlist
-# proxy on $PORT. The client is git plus the spacehub CLI and
-# git-remote-quirq.
+# proxy on $PORT. The client is git plus the hub CLI and
+# git-remote-hub.
 
 ARG SPACETIME_VERSION=v2.12.0
 ARG NODE_VERSION=22
@@ -63,14 +63,13 @@ FROM node:${NODE_VERSION}-alpine AS client
 RUN apk add --no-cache git openssh-client ca-certificates
 COPY --from=cli /src/cli/dist /opt/spacehub/dist
 COPY cli/bin /opt/spacehub/bin
-RUN ln -s /opt/spacehub/bin/spacehub /usr/local/bin/spacehub \
- && ln -s /opt/spacehub/bin/git-remote-quirq /usr/local/bin/git-remote-quirq \
- && ln -s /opt/spacehub/bin/git-remote-spacehub /usr/local/bin/git-remote-spacehub
+RUN ln -s /opt/spacehub/bin/hub /usr/local/bin/hub \
+ && ln -s /opt/spacehub/bin/git-remote-hub /usr/local/bin/git-remote-hub
 USER node
-# Your identity lives in ~/.spacehub; mount a volume there to keep it.
-RUN mkdir -p /home/node/.spacehub /home/node/work
+# Your identity lives in ~/.hub; mount a volume there to keep it.
+RUN mkdir -p /home/node/.hub /home/node/work
 WORKDIR /home/node/work
-ENTRYPOINT ["spacehub"]
+ENTRYPOINT ["hub"]
 CMD ["help"]
 
 # ------------------------------------------------------------------ server (default)
@@ -91,19 +90,17 @@ COPY --from=cli /src/cli/dist /opt/spacehub/cli/dist
 COPY --from=app /src/app/dist /opt/spacehub/app
 COPY cli/bin /opt/spacehub/cli/bin
 RUN ln -s /opt/spacetime/spacetimedb-cli /usr/local/bin/spacetime \
- && ln -s /opt/spacehub/cli/bin/spacehub /usr/local/bin/spacehub \
- && ln -s /opt/spacehub/cli/bin/git-remote-quirq /usr/local/bin/git-remote-quirq \
- && ln -s /opt/spacehub/cli/bin/git-remote-spacehub /usr/local/bin/git-remote-spacehub
+ && ln -s /opt/spacehub/cli/bin/hub /usr/local/bin/hub \
+ && ln -s /opt/spacehub/cli/bin/git-remote-hub /usr/local/bin/git-remote-hub
 COPY --from=module /src/module/dist/bundle.js /opt/spacehub/module.js
 COPY docker/server.Caddyfile /opt/spacehub/Caddyfile
 COPY docker/starting.Caddyfile /opt/spacehub/starting.Caddyfile
-COPY docker/backup.Caddyfile /opt/spacehub/backup.Caddyfile
 COPY --chmod=755 docker/server-entrypoint.sh /usr/local/bin/spacehub-server
 # The entrypoint starts as root only to take ownership of /data (platform
 # volumes usually mount root-owned), then runs everything as `spacetime`.
 # /data holds the databases, the server's signing keys and the identity that
 # owns the spacehub database. Mount persistent storage there, or every
-# restart forgets all spaces and logs every client out.
+# restart forgets every project and logs every client out.
 ENV SPACEHUB_DB=spacehub \
     SPACEHUB_APP_DIR=/opt/spacehub/app \
     SPACETIME_ROOT=/data \

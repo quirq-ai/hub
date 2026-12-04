@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install, build and publish spacehub.
+# Install, build and publish the hub.
 #   scripts/setup.sh              publish to the local server (spacetime start)
 #   scripts/setup.sh maincloud    publish to SpacetimeDB Maincloud
 # The database name defaults to "spacehub"; override with SPACEHUB_DB.
@@ -17,10 +17,10 @@ spacetime call --server "$SERVER" "$DB" claim_admin >/dev/null
 
 cat <<MSG
 
-spacehub is published as "$DB" on $SERVER.
+The hub is published as "$DB" on $SERVER.
 Client: scripts/install-cli.sh (global, like gh), or for this shell only:
   export PATH="$ROOT/cli/bin:\$PATH"
-Then: spacehub auth login --builder <name>
+Then: hub auth login --name <your name>   (the first person to sign in owns the hub)
 MSG
 if [[ "$SERVER" != "local" ]]; then
   echo "(add --server <url> --db $DB to auth login for a non-local server)"

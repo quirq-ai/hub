@@ -156,7 +156,7 @@ describe('a DEPS file', () => {
       'api-latest': { url: 'git@github.com:quirq-ai/api.git', 'commit-hash': api3 },
       web: { url: 'https://github.com/quirq-ai/web', 'commit-hash': side },
       gone: { url: 'https://github.com/quirq-ai/web', 'commit-hash': 'f'.repeat(40) },
-      lib: { url: 'quirq://hub.quirq.dev/lib', 'commit-hash': lib },
+      lib: { url: 'hub://hub.quirq.dev/lib', 'commit-hash': lib },
       elsewhere: { url: 'https://github.com/someone/else', 'commit-hash': 'a'.repeat(40) },
       short: { url: 'https://github.com/quirq-ai/api', 'commit-hash': 'abc123' },
     };

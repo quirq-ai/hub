@@ -5,10 +5,10 @@ import { cardActions, cardHeadline, connectOutcome, foldEvents, unknownWorkerNot
 test("tasks from a list or {tasks}, newest activity first", () => {
   const tasks = toTasks({ tasks: [
     { id: "a", title: "Old", status: "done", createdAt: "2026-10-29T10:00:00Z" },
-    { id: "b", title: "", status: "running", created_at: "2026-10-29T09:00:00Z", updatedAt: "2026-10-29T12:00:00Z", repo: "quirq-ai/space-hub" },
+    { id: "b", title: "", status: "running", created_at: "2026-10-29T09:00:00Z", updatedAt: "2026-10-29T12:00:00Z", repo: "quirq-ai/hub" },
     { title: "no id" },
   ] });
-  assert.deepEqual(tasks.map(task => [task.id, task.title, task.repo]), [["b", "Untitled session", "quirq-ai/space-hub"], ["a", "Old", ""]]);
+  assert.deepEqual(tasks.map(task => [task.id, task.title, task.repo]), [["b", "Untitled session", "quirq-ai/hub"], ["a", "Old", ""]]);
   assert.equal(toTasks([{ id: "x" }])[0].status, "running");
   assert.deepEqual(toTasks({ nope: 1 }), []);
 });

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Install the spacehub client globally, the way gh is installed: puts
-# `spacehub` and `git-remote-quirq` (plus git-remote-spacehub, for older
-# clones) on your PATH. Needs Node 22+ and git.
+# Install the hub client globally, the way gh is installed: puts `hub` and
+# `git-remote-hub` on your PATH. Needs Node 22+ and git.
 #   scripts/install-cli.sh                 (npm's global prefix)
 #   scripts/install-cli.sh --prefix ~/.local
 set -euo pipefail
@@ -16,7 +15,7 @@ npm run build --silent
 tarball="$(npm pack --silent --pack-destination "$TMP")"
 npm install --global --no-audit --no-fund "$@" "$TMP/$tarball"
 
-# Where npm linked spacehub: <prefix>/bin, for --prefix <dir> or npm's own.
+# Where npm linked hub: <prefix>/bin, for --prefix <dir> or npm's own.
 prefix=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -36,14 +35,14 @@ case "$shell" in
 esac
 
 echo
-found="$(command -v spacehub || true)"
-if [ -n "$found" ] && [ "$found" -ef "$bin/spacehub" ]; then
+found="$(command -v hub || true)"
+if [ -n "$found" ] && [ "$found" -ef "$bin/hub" ]; then
   echo "Installed: $found"
 else
   if [ -n "$found" ]; then
-    echo "Installed spacehub in $bin, but your shell finds $found first."
+    echo "Installed hub in $bin, but your shell finds $found first."
   else
-    echo "Installed spacehub in $bin, which is not on your PATH yet."
+    echo "Installed hub in $bin, which is not on your PATH yet."
   fi
   echo "Put it on PATH for new shells and this one:"
   if [ "$shell" = fish ]; then
@@ -63,5 +62,4 @@ case "$bin/" in
     ;;
 esac
 echo
-echo "Next: spacehub auth login --builder <name>   (server: wss://hub.quirq.dev; another with --server <url>)"
-echo "Check the setup any time: spacehub doctor"
+echo "Next: hub auth login --server wss://<your hub>   (then hub doctor checks the setup)"

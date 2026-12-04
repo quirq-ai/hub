@@ -39,7 +39,7 @@ async function post(url: string, form: Record<string, string>): Promise<Record<s
   try {
     res = await fetch(url, {
       method: 'POST',
-      headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'spacehub' },
+      headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'quirq-hub' },
       body: new URLSearchParams(form).toString(),
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),

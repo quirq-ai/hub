@@ -205,7 +205,7 @@ async function clerkOf(cfg: AgentsHubConfig, now: number): Promise<Clerk | null>
   if (clerkCache && clerkCache.until > now) return clerkCache.clerk;
   let clerk: Clerk | null = null;
   try {
-    const res = await fetch(`${cfg.xo}/login`, { headers: { accept: 'application/json', 'user-agent': 'spacehub' }, redirect: 'error', signal: AbortSignal.timeout(5_000) });
+    const res = await fetch(`${cfg.xo}/login`, { headers: { accept: 'application/json', 'user-agent': 'quirq-hub' }, redirect: 'error', signal: AbortSignal.timeout(5_000) });
     const b = res.ok ? ((await res.json()) as { data?: { browser?: Record<string, unknown> } })?.data?.browser : null;
     const { authorize, clientId, scope } = b ?? {};
     if (typeof authorize === 'string' && typeof clientId === 'string' && typeof scope === 'string' && CLIENT_ID.test(clientId) && SCOPE.test(scope)) {
@@ -226,7 +226,7 @@ async function clerkOf(cfg: AgentsHubConfig, now: number): Promise<Clerk | null>
 async function passFor(clerk: Clerk, code: string, verifier: string, redirect: string): Promise<string> {
   const res = await fetch(clerk.token, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', 'user-agent': 'spacehub' },
+    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', 'user-agent': 'quirq-hub' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: clerk.clientId, code_verifier: verifier }),
     redirect: 'error',
     signal: AbortSignal.timeout(20_000),
@@ -246,7 +246,7 @@ class Refused extends Failure {} // Launchpad would not take the pass (401/403):
 // deleted counts as none.
 async function findHub(cfg: AgentsHubConfig, pass: string): Promise<{ url: string; status: string } | null> {
   const res = await fetch(`${cfg.launchpad}/launchpad/apps`, {
-    headers: { authorization: `Bearer ${pass}`, accept: 'application/json', 'user-agent': 'spacehub' },
+    headers: { authorization: `Bearer ${pass}`, accept: 'application/json', 'user-agent': 'quirq-hub' },
     redirect: 'error',
     signal: AbortSignal.timeout(30_000),
   });
@@ -319,7 +319,7 @@ export async function handleAgentsHub(cfg: AgentsHubConfig | null, deps: AgentsH
   const outcome = (code: Outcome) => go(settings(code), [spent]);
   // Pages keep the site's own referrer policy. (Only redirects, whose next address may carry a code, send none.)
   const show = (status: number, body: string, extra: Record<string, string | string[]> = {}) => {
-    deps.send(res, status, deps.page('Connect Agents Hub · spacehub', body), extra);
+    deps.send(res, status, deps.page('Connect Agents Hub · hub', body), extra);
     return true;
   };
 
@@ -338,7 +338,7 @@ export async function handleAgentsHub(cfg: AgentsHubConfig | null, deps: AgentsH
     try {
       checked = checkRunnerUrl(hubUrl, deps.allowLocal);
     } catch {
-      process.stderr.write(`spacehub-web: agents hub: Launchpad named an address this hub will not use\n`);
+      process.stderr.write(`hub-web: agents hub: Launchpad named an address this hub will not use\n`);
       return { to: settings('xofailed'), cookies: [spent] };
     }
     if (up || await healthy(checked)) {
@@ -346,7 +346,7 @@ export async function handleAgentsHub(cfg: AgentsHubConfig | null, deps: AgentsH
         const started = await deps.connect(owner, checked, req);
         return { to: started.to, cookies: [spent, started.cookie] };
       } catch (err) {
-        process.stderr.write(`spacehub-web: agents hub: connecting ${checked} failed: ${err instanceof Error ? err.message : 'unknown error'}\n`);
+        process.stderr.write(`hub-web: agents hub: connecting ${checked} failed: ${err instanceof Error ? err.message : 'unknown error'}\n`);
         return { to: settings('xofailed'), cookies: [spent] };
       }
     }
@@ -421,7 +421,7 @@ export async function handleAgentsHub(cfg: AgentsHubConfig | null, deps: AgentsH
           drop(id);
           return answer(200, { state: 'expired' }, [spent]);
         }
-        process.stderr.write(`spacehub-web: agents hub: checking Launchpad failed: ${err instanceof Error ? err.name : 'error'}\n`);
+        process.stderr.write(`hub-web: agents hub: checking Launchpad failed: ${err instanceof Error ? err.name : 'error'}\n`);
         return answer(200, { state: 'waiting' }); // Launchpad hiccup: the dialog asks again
       }
       if (!hub) return answer(200, { state: 'waiting' });
@@ -453,7 +453,7 @@ export async function handleAgentsHub(cfg: AgentsHubConfig | null, deps: AgentsH
     if (err instanceof Busy) return show(429, errorPage('Too many connections are waiting; try again in a few minutes.'), { 'set-cookie': spent });
     if (err instanceof Failure) return show(502, errorPage(err.message), { 'set-cookie': spent });
     // Never the error's text: it may come from a request that carried the pass.
-    process.stderr.write(`spacehub-web: agents hub: ${err instanceof Error ? err.name : 'error'}\n`);
+    process.stderr.write(`hub-web: agents hub: ${err instanceof Error ? err.name : 'error'}\n`);
     return show(502, errorPage('Something went wrong talking to XO or Launchpad. Try again.'), { 'set-cookie': spent });
   }
   return false;

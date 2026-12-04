@@ -1,13 +1,12 @@
-// git-remote-quirq: lets plain git talk to a quirq hub.
+// git-remote-hub: lets plain git talk to a hub.
 //
-//   git clone -o quirq quirq://hub.quirq.dev/alice/notes
-//   git push quirq main
-//   git fetch quirq
+//   git clone -o hub hub://hub.quirq.dev/notes
+//   git push hub main
+//   git fetch hub
 //
-// git starts this program for any quirq:// URL (and, as git-remote-spacehub,
-// for spacehub:// URLs of older clones) and speaks the remote
+// git starts this program for any hub:// URL and speaks the remote
 // helper protocol on stdin/stdout (see `man gitremote-helpers`). We implement
-// the `list`, `fetch` and `push` capabilities on top of the spacehub reducers
+// the `list`, `fetch` and `push` capabilities on top of the hub module's reducers
 // and subscriptions.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,16 +31,16 @@ let session: Promise<Conn> | null = null;
 let remoteRefs = new Map<string, string>();
 
 function parseUrl(raw: string) {
-  return parseHubUrl(raw) ?? fail(`expected a URL like quirq://hub.quirq.dev/space/project, got "${raw}"`);
+  return parseHubUrl(raw) ?? fail(`expected a URL like hub://hub.quirq.dev/space/project, got "${raw}"`);
 }
 
 function fail(message: string): never {
-  process.stderr.write(`fatal: quirq: ${message}\n`);
+  process.stderr.write(`fatal: hub: ${message}\n`);
   process.exit(128);
 }
 
 function progress(message: string) {
-  if (verbosity > 0) process.stderr.write(`quirq: ${message}\n`);
+  if (verbosity > 0) process.stderr.write(`hub: ${message}\n`);
 }
 
 function mb(bytes: number) {
@@ -56,7 +55,7 @@ function conn(): Promise<Conn> {
 async function requireProject(c: Conn) {
   const sp = await findProject(c, fullName);
   if (!sp) {
-    fail(`project "${fullName}" does not exist (create it with: spacehub project create ${fullName})`);
+    fail(`project "${fullName}" does not exist (create it with: hub project create ${fullName})`);
   }
   return sp;
 }

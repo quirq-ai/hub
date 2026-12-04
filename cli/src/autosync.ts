@@ -49,7 +49,7 @@ function lastLines(text: string, n = 3) {
 // git's stderr when the remote helper found that this CLI and the hub do not
 // speak the same protocol (compat.ts): retrying cannot help, so autosync
 // stops with the helper's message.
-const MISMATCH = /(?:this spacehub CLI is out of date for the hub|the hub at \S+ runs an older spacehub than this CLI)[\s\S]*/;
+const MISMATCH = /(?:this hub CLI is out of date for the hub|the hub at \S+ runs an older hub than this CLI)[\s\S]*/;
 
 export function hubMismatch(gitErr: string): string | null {
   return MISMATCH.exec(gitErr)?.[0].trim() ?? null;
@@ -85,7 +85,7 @@ export const UNFINISHED = 'this copy has an unfinished rebase or merge; finish i
 
 export interface AutosyncOptions {
   cwd: string; // the working copy's top level
-  remote: string; // the quirq remote
+  remote: string; // the hub remote
   branch: string;
   agent: string; // committer name when git has none configured
   log: (line: string) => void;
@@ -113,7 +113,7 @@ export class Autosync {
     const name = forced ? '' : (await this.git(['config', 'user.name'])).out.trim();
     const email = forced ? '' : (await this.git(['config', 'user.email'])).out.trim();
     const who = forced ?? this.o.agent;
-    this.identity = [...(name ? [] : ['-c', `user.name=${who}`]), ...(email ? [] : ['-c', `user.email=${who}@spacehub`])];
+    this.identity = [...(name ? [] : ['-c', `user.name=${who}`]), ...(email ? [] : ['-c', `user.email=${who}@hub`])];
     const state = await this.conflictState();
     if (state) throw new AutosyncStop(UNFINISHED, state);
   }

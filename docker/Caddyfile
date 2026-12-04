@@ -5,5 +5,5 @@
 # wss://hub.example.com); the default ":80" serves plain HTTP.
 
 {$SPACEHUB_DOMAIN::80} {
-	reverse_proxy spacehub:3000
+	reverse_proxy hub:3000
 }

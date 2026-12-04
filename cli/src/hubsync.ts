@@ -2,7 +2,7 @@
 // current by one process with one connection.
 //
 //   <dir>/.hub/hub.json   {"hub": "<server>", "projects": ["site", ...]}
-//   <dir>/<project>/      a normal clone with its quirq remote
+//   <dir>/<project>/      a normal clone with its hub remote
 //
 // `hub sync` once fast-forwards every project (cloning new ones); --watch
 // does it on every push; --auto runs autosync in every project. A conflict

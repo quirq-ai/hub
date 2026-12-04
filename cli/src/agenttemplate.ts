@@ -1,4 +1,4 @@
-// The starter definition `spacehub agent create` puts in an agent's home
+// The starter definition `hub agent create` puts in an agent's home
 // project, in the xo-agent-template layout. Owners rewrite it; the agent
 // keeps MEMORY.md and memory/ current as it works (autosync pushes them).
 export function agentTemplate(name: string, description: string): Record<string, string> {
@@ -7,7 +7,7 @@ export function agentTemplate(name: string, description: string): Record<string,
     'README.md': `# ${name}
 
 The definition of the agent **${name}**: who it is, how it works, and what it
-remembers. \`spacehub agent run ${name}\` checks this project out next to the
+remembers. \`hub agent run ${name}\` checks this project out next to the
 spaces ${name} is connected to and keeps them all in sync.
 
 | File | Holds |
@@ -38,7 +38,7 @@ Who ${name} is: its voice, its values, how it talks and decides.
 
 How ${name} works.
 
-- Its workspace is the folder \`spacehub agent run\` made: \`${name}/home\` (this
+- Its workspace is the folder \`hub agent run\` made: \`${name}/home\` (this
   project) and one folder per connected space, each holding that space's
   projects.
 - Files it edits are committed and pushed every few seconds; others' pushes

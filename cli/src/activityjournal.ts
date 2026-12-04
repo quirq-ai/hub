@@ -6,7 +6,7 @@
 // each row, once, to <dir>/activity-YYYY-MM.jsonl (the month it was
 // journaled), one JSON object per line:
 //
-//   {"op":"insert","id":"42","at":"2026-11-06T12:00:00.000Z","projectId":"7","path":"quirq/quirq",
+//   {"op":"insert","id":"42","at":"2026-11-06T12:00:00.000Z","projectId":"7","path":"site",
 //    "who":"euler","kind":"ref_updated","subject":"refs/heads/main","oid":"…","count":1,"text":"…"}
 //
 // A row changed later (a rename rewrites the names in it) adds an "update"
@@ -242,7 +242,7 @@ export function attachJournal(journal: ActivityJournal, conn: JournalConn, repor
  * Run the journal for the web service: connect, subscribe to the rows newer
  * than the journal's last, and keep going (the SDK reconnects and replays).
  */
-export function startActivityJournal(dir: string, connect: () => Promise<JournalConn & { subscribeNewer(after: bigint, onApplied: () => void, onError: (message: string) => void): void }>, report: (message: string) => void = message => process.stderr.write(`spacehub-web: ${message}\n`)) {
+export function startActivityJournal(dir: string, connect: () => Promise<JournalConn & { subscribeNewer(after: bigint, onApplied: () => void, onError: (message: string) => void): void }>, report: (message: string) => void = message => process.stderr.write(`hub-web: ${message}\n`)) {
   const journal = new ActivityJournal(dir);
   const attempt = () => {
     connect()

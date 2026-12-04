@@ -22,8 +22,8 @@ Like GitHub, spacehub has two halves:
 - **Server**: a SpacetimeDB instance running the spacehub module, which holds
   builders, spaces, projects, refs and git objects and enforces the push
   rules. It ships as a Docker image.
-- **Client**: `spacehub`, a gh-style CLI, plus `git-remote-quirq`, which
-  makes plain git understand `quirq://hub.quirq.dev/<space>/<project>`.
+- **Client**: `spacehub`, a gh-style CLI, plus `git-remote-hub`, which
+  makes plain git understand `hub://hub.quirq.dev/<space>/<project>`.
 
 Its main job is to keep the git trees of different machines, sandboxes,
 people and agents in sync.
@@ -33,7 +33,7 @@ gh auth login                          # once, on a hub without an OAuth App: th
 spacehub auth login                    # sign up with that GitHub account (wss://hub.quirq.dev; another with --server)
 spacehub project create notes --source . --push
 spacehub project clone <you>/notes
-git push quirq / git pull quirq main     # plain git from here on
+git push hub / git pull hub main     # plain git from here on
 spacehub project sync --watch            # follow every push live
 spacehub project sync --watch --auto     # edit together: commit, rebase and push every few seconds
 ```
@@ -413,7 +413,7 @@ empty database under the usual name. Nothing is copied over. After the
 upgrade, builders sign up again (`spacehub auth login`), orgs are created and
 linked to GitHub again (their GitHub projects then sync on their own), and
 other projects are pushed again from a clone (`spacehub project create`, then
-`git push quirq --all`). Existing clones keep their quirq remote; their first
+`git push hub --all`). Existing clones keep their hub remote; their first
 fetch downloads everything again.
 
 To go back, swap the names inside the container, then run the previous image:
@@ -709,14 +709,14 @@ which builder you are signed in as and its roles.
 **On Windows**, install from PowerShell (needs Node 22+ and Git for Windows):
 
 ```powershell
-irm https://raw.githubusercontent.com/quirq-ai/space-hub/main/scripts/install-cli.ps1 | iex
+irm https://raw.githubusercontent.com/quirq-ai/hub/main/scripts/install-cli.ps1 | iex
 # or, from a checkout: scripts\install-cli.ps1 [-Prefix <folder>]
 ```
 
 `scripts/install-cli.ps1` is the Windows twin of `install-cli.sh`: piped into
 `iex` it fetches the latest source itself, and run from a checkout it installs
 that checkout. npm puts `spacehub` (as `spacehub.cmd` and `spacehub.ps1`) and
-git's `git-remote-quirq` helper in its global folder, `%APPDATA%\npm`, which
+git's `git-remote-hub` helper in its global folder, `%APPDATA%\npm`, which
 installing Node puts on PATH. If PowerShell can't find `spacehub`, the
 script prints the lines to add it. If PowerShell's execution policy is
 `Restricted`, it won't run `spacehub.ps1`: run
@@ -742,9 +742,9 @@ command stops and says which side to update; an out-of-date CLI gets this,
 and the saved login stays:
 
 ```sh
-d="$(mktemp -d)" && git clone -q --depth 1 https://github.com/quirq-ai/space-hub "$d" && "$d/scripts/install-cli.sh"
+d="$(mktemp -d)" && git clone -q --depth 1 https://github.com/quirq-ai/hub "$d" && "$d/scripts/install-cli.sh"
 # Windows, in PowerShell:
-irm https://raw.githubusercontent.com/quirq-ai/space-hub/main/scripts/install-cli.ps1 | iex
+irm https://raw.githubusercontent.com/quirq-ai/hub/main/scripts/install-cli.ps1 | iex
 ```
 
 A hub from before the check (no `client_protocol` procedure) is trusted, as
@@ -773,20 +773,20 @@ before.
 
 `repo` is an alias for `project`.
 
-**The git remote is always named `quirq` and always points at a quirq URL**,
-`quirq://<hub host>/<space>/<project>`, never at `origin`, so a repo can push
+**The git remote is always named `quirq` and always points at a hub URL**,
+`hub://<hub host>/<space>/<project>`, never at `origin`, so a repo can push
 to GitHub (`origin`) and the hub side by side without conflict. `project
 create --source` adds a `quirq` remote (and `--push` pushes without setting
 an upstream, so your branches keep tracking what they tracked), and `project
 clone` names the clone's remote `quirq`. With plain git, use
-`git clone -o quirq quirq://hub.quirq.dev/<space>/<project>` or
-`git remote add quirq quirq://hub.quirq.dev/<space>/<project>`. The URL names
+`git clone -o hub hub://hub.quirq.dev/<space>/<project>` or
+`git remote add hub hub://hub.quirq.dev/<space>/<project>`. The URL names
 the hub, so the remote keeps working whatever server the CLI is logged in to;
-`quirq://<space>/<project>` means the hub you are logged in to. Remotes of
+`hub://<space>/<project>` means the hub you are logged in to. Remotes of
 older clones (`spacehub://space/project`, often named `spacehub`) keep working
 through `git-remote-spacehub`. A project is `space/name`, or just `name` for
 your personal space. Inside a clone, commands default to the repository's
-quirq remote.
+hub remote.
 
 A login is a token in `~/.spacehub/config.json`, kept per server. There are
 no passwords: the token is the builder. With GitHub sign-up, `spacehub auth
@@ -1160,8 +1160,8 @@ module/src/store.ts      reads objects back out of the tables; who owns or belon
 module/src/sha1.ts       lets the database verify every object id
 module/src/protocol.ts   the client protocol CLIs must speak; when to bump it
 cli/src/cli.ts           spacehub (auth, space, project)
-cli/src/remote.ts        git-remote-quirq (and git-remote-spacehub, for older clones)
-cli/src/url.ts           quirq:// URLs
+cli/src/remote.ts        git-remote-hub (and git-remote-spacehub, for older clones)
+cli/src/url.ts           hub:// URLs
 cli/src/compat.ts        does this CLI match the hub: the protocol check and its messages
 cli/src/xo.ts            xo.quirq.dev's API: xo's per-user records and builders
 cli/src/git.ts           git plumbing: rev-list, cat-file, packfile writer

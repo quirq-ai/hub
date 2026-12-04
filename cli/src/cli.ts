@@ -1,8 +1,8 @@
 // hub: the client for a hub server, shaped like gh. A hub belongs to one
 // team: `auth` says who you are, `member` manages the team, `project` (alias
 // `repo`) manages its git projects and `agent` its agents. Moving code is
-// plain git through git-remote-quirq, on a remote always named quirq that
-// points at a quirq URL (quirq://hub.example.com/<project>).
+// plain git through git-remote-hub, on a remote always named hub that
+// points at a hub URL (hub://hub.example.com/<project>).
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -78,7 +78,7 @@ PROJECTS (alias: repo)
   project clone <project> [<dir>]   git clone a project (extra flags after --)
   project edit [<project>]          [--description <text>] [--default-branch <name>]
   project delete <project> --yes    Delete a project and all its history (owners)
-  project sync                      Fast-forward the current branch from its quirq remote
+  project sync                      Fast-forward the current branch from its hub remote
                                     [--remote <name>] [--push] [--watch]
                                     --auto (implies --watch): edit together. Commit local
                                     changes every few seconds [--interval <seconds>, default 3],
@@ -86,8 +86,8 @@ PROJECTS (alias: repo)
   project watch [<project>]         Stream ref changes live  [--exec <command>]
   project who [<project>]           Who is connected to a project right now
 
-  <project> is its name or a quirq URL. Inside a clone it defaults to the
-  repository's quirq remote.
+  <project> is its name or a hub URL. Inside a clone it defaults to the
+  repository's hub remote.
 
 AGENTS
   agent create <name> [-d <text>] [--template <git url>]
@@ -117,11 +117,11 @@ BACKUPS (on the server, with SPACEHUB_DATA_ROOT and SPACEHUB_BACKUP_MINUTES set)
                                     Write it to a new folder, to start a hub from
 
 GIT
-  The hub's remote is always named "quirq" and points at a quirq URL, so origin
+  The hub's remote is always named "hub" and points at a hub URL, so origin
   stays free for GitHub:
-  git clone -o quirq quirq://hub.example.com/<project>
-  git remote add quirq quirq://hub.example.com/<project>
-  git push quirq | git fetch quirq | git pull quirq main
+  git clone -o hub hub://hub.example.com/<project>
+  git remote add hub hub://hub.example.com/<project>
+  git push hub | git fetch hub | git pull hub main
 
 ENVIRONMENT
   SPACEHUB_SERVER, SPACEHUB_DB, SPACEHUB_TOKEN, SPACEHUB_HOME override the saved settings.`;
@@ -267,7 +267,7 @@ function parseProjectUrl(url: string): string | null {
 }
 
 // The hub remote of the repository in `cwd`: the one named `prefer`, else
-// "quirq", else origin, else any quirq:// remote.
+// "hub", else origin, else any hub:// remote.
 async function projectRemote(prefer?: string, cwd?: string): Promise<{ remote: string; project: string } | null> {
   let names: string[];
   try {
@@ -281,12 +281,12 @@ async function projectRemote(prefer?: string, cwd?: string): Promise<{ remote: s
     const url = (await git(['-C', cwd ?? '.', 'remote', 'get-url', remote]).catch(() => '')).trim();
     const project = parseProjectUrl(url);
     if (project) return { remote, project };
-    if (prefer && remote === prefer) die(`remote "${prefer}" is not a quirq remote`);
+    if (prefer && remote === prefer) die(`remote "${prefer}" is not a hub remote`);
   }
   return null;
 }
 
-// A project's name or a quirq URL; inside a clone, nothing means its quirq
+// A project's name or a hub URL; inside a clone, nothing means its hub
 // remote.
 async function resolveProject(arg: string | undefined): Promise<string> {
   if (arg) {
@@ -297,7 +297,7 @@ async function resolveProject(arg: string | undefined): Promise<string> {
     return name;
   }
   const found = await projectRemote();
-  if (!found) die('no project given and this directory has no quirq remote');
+  if (!found) die('no project given and this directory has no hub remote');
   return found.project;
 }
 
@@ -577,7 +577,7 @@ async function projectCreate(args: string[]) {
   if (template !== undefined && source) die('--template starts the project with its own first commit; leave out --source');
   if (source) {
     // Check the remote name before creating anything. It defaults to
-    // "quirq" so origin is never touched (it is usually GitHub).
+    // "hub" so origin is never touched (it is usually GitHub).
     const existing = (await git(['-C', source, 'remote']).catch(() => die(`${source} is not a git repository`)))
       .split('\n')
       .filter(Boolean);
@@ -668,7 +668,7 @@ async function projectSync(args: string[]) {
   const auto = bool(args, '--auto');
   const watch = bool(args, '--watch', '-w') || auto;
   const interval = opt(args, '--interval');
-  const found = (await projectRemote(prefer)) ?? die('this directory has no quirq remote');
+  const found = (await projectRemote(prefer)) ?? die('this directory has no hub remote');
   const branch = (await git(['symbolic-ref', '--short', 'HEAD']).catch(() => '')).trim();
   if (!branch && auto) {
     // A paused rebase leaves HEAD detached; say what is really going on.

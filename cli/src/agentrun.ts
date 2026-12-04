@@ -32,7 +32,7 @@ export class AgentRun {
 
   constructor(options: AgentRunOptions) {
     this.o = options;
-    // git (and git-remote-quirq) push as the agent, whatever else is set up.
+    // git (and git-remote-hub) push as the agent, whatever else is set up.
     this.env = { SPACEHUB_TOKEN: options.token, SPACEHUB_SERVER: options.server, SPACEHUB_DB: options.db, SPACEHUB_HOME: path.join(options.dir, '.hub', 'home') };
   }
 

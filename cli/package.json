@@ -1,5 +1,5 @@
 {
-  "name": "spacehub",
+  "name": "quirq-hub",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -9,9 +9,8 @@
     "node": ">=22"
   },
   "bin": {
-    "spacehub": "bin/spacehub",
-    "git-remote-quirq": "bin/git-remote-quirq",
-    "git-remote-spacehub": "bin/git-remote-spacehub"
+    "hub": "bin/hub",
+    "git-remote-hub": "bin/git-remote-hub"
   },
   "files": [
     "bin",

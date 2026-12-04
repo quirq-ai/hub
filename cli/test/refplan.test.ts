@@ -85,7 +85,7 @@ test('only branches and tags are mirrored', async () => {
 });
 
 test('reads which refs a push moved', () => {
-  const out = `To quirq://acme/site\n \trefs/heads/a:refs/heads/a\t1..2\n+\t${a}:refs/heads/b\t+ 1...2 (forced update)\n-\t:refs/heads/c\t[deleted]\n*\t${a}:refs/tags/v1\t[new tag]\n!\t${b}:refs/heads/d\t[rejected] (stale info)\nDone\n`;
+  const out = `To hub://acme/site\n \trefs/heads/a:refs/heads/a\t1..2\n+\t${a}:refs/heads/b\t+ 1...2 (forced update)\n-\t:refs/heads/c\t[deleted]\n*\t${a}:refs/tags/v1\t[new tag]\n!\t${b}:refs/heads/d\t[rejected] (stale info)\nDone\n`;
   assert.deepEqual(
     [...parsePorcelain(out)],
     [

@@ -18,7 +18,7 @@ const HUB = {
   cli: 'hub',
   remote: 'quirq',
   // The git URL of a project: it names the hub, so it works whichever hub the CLI is logged in to.
-  url: (host: string, project: string) => `quirq://${host}/${project}`,
+  url: (host: string, project: string) => `hub://${host}/${project}`,
 };
 
 export interface GuideContext {
