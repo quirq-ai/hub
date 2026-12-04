@@ -2,7 +2,7 @@
 // team: `auth` says who you are, `member` manages the team, `project` (alias
 // `repo`) manages its git projects and `agent` its agents. Moving code is
 // plain git through git-remote-hub, on a remote always named hub that
-// points at a hub URL (hub://hub.example.com/<project>).
+// points at a hub URL (hub://data.quirq.dev/<project>).
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -119,8 +119,8 @@ BACKUPS (on the server, with SPACEHUB_DATA_ROOT and SPACEHUB_BACKUP_MINUTES set)
 GIT
   The hub's remote is always named "hub" and points at a hub URL, so origin
   stays free for GitHub:
-  git clone -o hub hub://hub.example.com/<project>
-  git remote add hub hub://hub.example.com/<project>
+  git clone -o hub hub://data.quirq.dev/<project>
+  git remote add hub hub://data.quirq.dev/<project>
   git push hub | git fetch hub | git pull hub main
 
 ENVIRONMENT

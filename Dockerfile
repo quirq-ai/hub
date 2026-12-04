@@ -6,7 +6,7 @@
 #   docker run -d -p 3000:3000 -v hub-data:/data hub-server
 #
 #   docker build --target client -t hub .
-#   docker run --rm -it -e SPACEHUB_SERVER=wss://hub.example.com -v hub-home:/home/node/.hub hub auth status
+#   docker run --rm -it -e SPACEHUB_SERVER=wss://data.quirq.dev -v hub-home:/home/node/.hub hub auth status
 #
 # The server is SpacetimeDB with the hub module published on every start,
 # the web service (sign in, sign up, GitHub import) and a built-in allowlist

@@ -17,7 +17,7 @@ interface ConfigFile {
   tokens?: Record<string, string>;
 }
 
-export const DEFAULT_SERVER = 'wss://hub.quirq.dev';
+export const DEFAULT_SERVER = 'wss://data.quirq.dev';
 export const DEFAULT_DATABASE = 'spacehub';
 
 function home() {

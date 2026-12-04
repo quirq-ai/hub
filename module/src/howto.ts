@@ -6,7 +6,7 @@
 import { esc } from './style';
 
 // The hub the CLI talks to when no --server is given.
-export const DEFAULT_HOST = 'hub.quirq.dev';
+export const DEFAULT_HOST = 'data.quirq.dev';
 
 export const INSTALL_CLI = 'd="$(mktemp -d)" && git clone -q --depth 1 https://github.com/quirq-ai/hub "$d" && "$d/scripts/install-cli.sh"';
 // The same on Windows, in PowerShell (scripts/install-cli.ps1).

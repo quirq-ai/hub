@@ -1,6 +1,6 @@
 // git-remote-hub: lets plain git talk to a hub.
 //
-//   git clone -o hub hub://hub.quirq.dev/notes
+//   git clone -o hub hub://data.quirq.dev/notes
 //   git push hub main
 //   git fetch hub
 //
@@ -31,7 +31,7 @@ let session: Promise<Conn> | null = null;
 let remoteRefs = new Map<string, string>();
 
 function parseUrl(raw: string) {
-  return parseHubUrl(raw) ?? fail(`expected a URL like hub://hub.quirq.dev/space/project, got "${raw}"`);
+  return parseHubUrl(raw) ?? fail(`expected a URL like hub://data.quirq.dev/<project>, got "${raw}"`);
 }
 
 function fail(message: string): never {

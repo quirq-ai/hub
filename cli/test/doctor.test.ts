@@ -138,8 +138,8 @@ test('the report lines up the checks and their fixes, and sums up', () => {
 test('a refusal says who is signed in and who the owners are', () => {
   assert.ok(isRefusal('permission denied: only owners of this hub can do this'));
   assert.ok(!isRefusal('no project "site"'));
-  assert.deepEqual(permissionHelp('ada', 'wss://hub.quirq.dev', ['suraj']), [
-    'you are signed in as ada on wss://hub.quirq.dev',
+  assert.deepEqual(permissionHelp('ada', 'wss://data.quirq.dev', ['suraj']), [
+    'you are signed in as ada on wss://data.quirq.dev',
     'owners of this hub: suraj',
     'ask them to do it, or run it signed in as an owner',
   ]);
