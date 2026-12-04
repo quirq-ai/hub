@@ -47,10 +47,9 @@ function hub() {
   const call = (auth: TestAuth, reducer: (ctx: any, args: any) => void, args: object = {}) => h.withReducerTx(auth, ctx => reducer(ctx, args));
   const alice = as('alice');
   const bob = as('bob');
-  call(alice, mod.registerUser, { username: 'alice' });
-  call(bob, mod.registerUser, { username: 'bob' });
-  call(alice, mod.createOrg, { name: 'quirq', description: 'our team' });
-  call(alice, mod.createProject, { space: 'quirq', name: 'quirq', description: 'the workspace' });
+  call(alice, mod.registerPerson, { name: 'alice' });
+  call(bob, mod.registerPerson, { name: 'bob' });
+  call(alice, mod.createProject, { name: 'quirq', description: 'the workspace' });
   let head = '';
   const push = (files: Files, big: Obj[] = []) => {
     const objects: Obj[] = [];
@@ -60,12 +59,12 @@ function hub() {
     commit.oid = hashObject('commit', commit.data);
     for (const object of big) {
       const chunks = Math.ceil(object.data.length / CHUNK_SIZE);
-      for (let idx = 0; idx < chunks; idx++) call(alice, mod.putChunk, { project: 'quirq/quirq', oid: object.oid, idx, data: object.data.subarray(idx * CHUNK_SIZE, (idx + 1) * CHUNK_SIZE) });
-      call(alice, mod.finishObject, { project: 'quirq/quirq', oid: object.oid, kind: object.kind, size: BigInt(object.data.length), chunks });
+      for (let idx = 0; idx < chunks; idx++) call(alice, mod.putChunk, { project: 'quirq', oid: object.oid, idx, data: object.data.subarray(idx * CHUNK_SIZE, (idx + 1) * CHUNK_SIZE) });
+      call(alice, mod.finishObject, { project: 'quirq', oid: object.oid, kind: object.kind, size: BigInt(object.data.length), chunks });
     }
     const small = objects.filter(object => !big.some(other => other.oid === object.oid));
-    call(alice, mod.putObjects, { project: 'quirq/quirq', objects: [...small, commit] });
-    call(alice, mod.updateRef, { project: 'quirq/quirq', name: 'refs/heads/main', oldOid: head, newOid: commit.oid, force: false });
+    call(alice, mod.putObjects, { project: 'quirq', objects: [...small, commit] });
+    call(alice, mod.updateRef, { project: 'quirq', name: 'refs/heads/main', oldOid: head, newOid: commit.oid, force: false });
     head = commit.oid;
   };
   push({
@@ -80,7 +79,7 @@ function hub() {
   const db = h.db as unknown as Db;
   const view = (query: Record<string, string>, viewer: string | null = null) =>
     workspace(db, { query: new Map(Object.entries(query)), viewer, now: 1_800_000_100 }) as { snapshot: Snapshot; meta: Meta };
-  const project = () => h.db.project.fullName.find('quirq/quirq')!;
+  const project = () => h.db.project.name.find('quirq')!;
   const turn = (id: string, content: string, role = 'user') => ({ id, role, content, links: [] as { label: string; path: string }[] });
   return { h, db, call, alice, bob, push, view, project, turn, head: () => head };
 }
@@ -95,45 +94,42 @@ const status = (fn: () => unknown) => {
 };
 
 describe('workspace API', () => {
-  it('shows the hub, a space and a project as folders, and a project as files', () => {
+  it('shows the hub with its projects as folders, and a project as files', () => {
     const { view } = hub();
     const top = view({});
-    expect(top.meta.level).toBe('hub');
-    const quirq = top.snapshot.directory.entries.find(entry => entry.name === 'quirq')!;
-    expect(quirq).toMatchObject({ kind: 'directory', detail: 'org · 1 project' });
+    expect(top.meta).toMatchObject({ level: 'hub', name: 'hub', join: 'invite', projects: 1, viewerRole: '' });
+    expect(top.snapshot.directory.entries.map(entry => [entry.name, entry.detail])).toEqual([['quirq', 'the workspace']]);
+    expect(view({}, 'alice').meta).toMatchObject({ viewerRole: 'owner' });
 
-    const space = view({ space: 'quirq' });
-    expect(space.snapshot.directory.entries.map(entry => [entry.name, entry.detail])).toEqual([['quirq', 'the workspace']]);
-    expect(space.meta).toMatchObject({ level: 'space', kind: 'org', owners: ['alice'], members: [], projects: 1 });
-
-    const project = view({ space: 'quirq', project: 'quirq' }, 'alice');
+    const project = view({ project: 'quirq' }, 'alice');
     // Hidden names and symlinks stay out, as in open-chat.
     expect(project.snapshot.directory.entries.map(entry => entry.name)).toEqual(['Activity', 'Chat', 'Library', 'README.md']);
     expect(project.snapshot.roots.map(entry => entry.name)).toEqual(['Activity', 'Chat', 'Library']);
-    expect(project.meta).toMatchObject({ level: 'project', fullName: 'quirq/quirq', defaultBranch: 'main', canWrite: true });
-    expect(view({ space: 'quirq', project: 'quirq' }, 'bob').meta).toMatchObject({ canWrite: false });
+    expect(project.meta).toMatchObject({ level: 'project', name: 'quirq', defaultBranch: 'main', canWrite: true, agent: null });
+    expect(view({ project: 'quirq' }, 'bob').meta).toMatchObject({ canWrite: false });
   });
 
   it('counts every activity event, the humans and the agents on the hub', () => {
     const { db, call, alice, view } = hub();
     const id = (n: number) => n.toString(16).padStart(64, '0');
-    call(alice, mod.createAgent, { name: 'scout', parent: 'quirq', identity: id(1), token: 'one', description: '' });
+    call(alice, mod.createAgent, { name: 'scout', identity: id(1), token: 'one', description: '' });
     const meta = view({}).meta as Extract<Meta, { level: 'hub' }>;
     expect(meta.events).toBe([...db.activity.iter()].length);
     expect(meta.events).toBeGreaterThan(5);
-    expect(meta).toMatchObject({ humans: 2, agents: 1, spaces: 4 });
+    expect(meta).toMatchObject({ projects: 2 });
+    expect([meta.people.length, meta.agents.length]).toEqual([2, 1]);
   });
 
   it('keeps every activity row and pages back through all of them', () => {
     const { db, call, alice, view } = hub();
-    for (let i = 0; i < 160; i++) call(alice, mod.editProject, { project: 'quirq/quirq', description: `edit ${i}`, defaultBranch: undefined });
+    for (let i = 0; i < 160; i++) call(alice, mod.editProject, { project: 'quirq', description: `edit ${i}`, defaultBranch: undefined });
     const total = [...db.activity.iter()].length;
     expect(total).toBeGreaterThan(ACTIVITY_SHOWN + 100);
     const hubMeta = view({}).meta as Extract<Meta, { level: "hub" }>;
     expect(hubMeta.activity).toHaveLength(ACTIVITY_SHOWN);
     expect(hubMeta.activityTotal).toBe(total);
-    const project = view({ space: 'quirq', project: 'quirq' }).meta as Extract<Meta, { level: 'project' }>;
-    expect(project.activityTotal).toBe([...db.activity.iter()].filter(e => e.projectId === db.project.fullName.find('quirq/quirq')!.id).length);
+    const project = view({ project: 'quirq' }).meta as Extract<Meta, { level: 'project' }>;
+    expect(project.activityTotal).toBe([...db.activity.iter()].filter(e => e.projectId === db.project.name.find('quirq')!.id).length);
     const page = (query: Record<string, string>) => activityPage(db, { query: new Map(Object.entries(query)), viewer: null, now: 1_800_000_100 });
     // Walk the whole hub feed, 37 at a time: every row once, newest first.
     const seen: string[] = [];
@@ -149,49 +145,47 @@ describe('workspace API', () => {
     expect(new Set(seen).size).toBe(total);
     expect(seen.map(BigInt)).toEqual([...seen.map(BigInt)].sort((a, b) => (a < b ? 1 : -1)));
     expect(seen.slice(0, ACTIVITY_SHOWN)).toEqual(hubMeta.activity.map(item => item.id));
-    // A space's and a project's feeds page the same way.
-    const space = page({ space: 'quirq', limit: '500' });
-    expect(space.items.filter(item => item.kind === 'project_edited')).toHaveLength(160);
-    expect(page({ space: 'quirq', project: 'quirq', limit: '500' }).total).toBe(project.activityTotal);
+    // A project's feed pages the same way.
+    expect(page({ limit: '500' }).items.filter(item => item.kind === 'project_edited')).toHaveLength(160);
+    expect(page({ project: 'quirq', limit: '500' }).total).toBe(project.activityTotal);
     // Over HTTP too, and bad cursors are refused.
     const http = (query: Record<string, string>) => renderApi(db, { query: new Map(Object.entries(query)), viewer: null, now: 1_800_000_100 });
     expect(JSON.parse(http({ activity: '', limit: '5' }).body).items).toHaveLength(5);
     expect(http({ activity: '', before: 'x' }).status).toBe(400);
-    expect(http({ activity: '', space: 'nobody' }).status).toBe(404);
+    expect(http({ activity: '', project: 'nobody' }).status).toBe(404);
   });
 
   it('gives a Mermaid diagram file its source, so the app can draw it', () => {
     const { view, push } = hub();
     const source = 'graph TD\n  A --> B\n';
     push({ 'flow.mmd': source, 'flow.mermaid': source });
-    for (const path of ['flow.mmd', 'flow.mermaid']) expect(view({ space: 'quirq', project: 'quirq', path }).snapshot.file).toMatchObject({ format: 'text', content: source });
+    for (const path of ['flow.mmd', 'flow.mermaid']) expect(view({ project: 'quirq', path }).snapshot.file).toMatchObject({ format: 'text', content: source });
   });
 
   it('opens files the way open-chat does and refuses what it must not show', () => {
     const { view } = hub();
-    const chat = view({ space: 'quirq', project: 'quirq', path: 'Chat/index.json' }).snapshot;
+    const chat = view({ project: 'quirq', path: 'Chat/index.json' }).snapshot;
     expect(chat.file).toMatchObject({ format: 'json', path: 'Chat/index.json', size: CONVERSATION.length });
     expect((chat.file!.data as { title: string }).title).toBe('quirq chat');
     expect(chat.directory.path).toBe('Chat');
-    expect(view({ space: 'quirq', project: 'quirq', path: 'Activity/example.jsonl' }).snapshot.file?.format).toBe('jsonl');
-    const image = view({ space: 'quirq', project: 'quirq', path: 'Library/logo.png' }).snapshot.file!;
+    expect(view({ project: 'quirq', path: 'Activity/example.jsonl' }).snapshot.file?.format).toBe('jsonl');
+    const image = view({ project: 'quirq', path: 'Library/logo.png' }).snapshot.file!;
     expect(image).toMatchObject({ format: 'image', size: PNG.length });
     expect(image.content).toBeUndefined();
-    expect(view({ space: 'quirq', project: 'quirq', path: 'Library/clip.mp4' }).snapshot.file).toMatchObject({ format: 'video', size: MP4.length });
+    expect(view({ project: 'quirq', path: 'Library/clip.mp4' }).snapshot.file).toMatchObject({ format: 'video', size: MP4.length });
 
     for (const [path, code] of [['.private/token.txt', 403], ['../x', 400], ['link-out', 404], ['missing.md', 404]] as const) {
-      expect(status(() => view({ space: 'quirq', project: 'quirq', path }))).toBe(code);
+      expect(status(() => view({ project: 'quirq', path }))).toBe(code);
     }
-    expect(status(() => view({ space: 'nobody' }))).toBe(404);
-    expect(status(() => view({ space: 'quirq', project: 'nope' }))).toBe(404);
-    expect(parseQuery('space=quirq&path=Chat%2Findex.json#x')).toEqual(new Map([['space', 'quirq'], ['path', 'Chat/index.json']]));
+        expect(status(() => view({ project: 'nope' }))).toBe(404);
+    expect(parseQuery('project=quirq&path=Chat%2Findex.json#x')).toEqual(new Map([['project', 'quirq'], ['path', 'Chat/index.json']]));
   });
 
   it('changes its revision when the project changes', () => {
     const { view, push } = hub();
-    const before = view({ space: 'quirq', project: 'quirq', path: 'README.md' }).snapshot;
+    const before = view({ project: 'quirq', path: 'README.md' }).snapshot;
     push({ 'README.md': '# quirq, edited', 'Chat/index.json': CONVERSATION });
-    const after = view({ space: 'quirq', project: 'quirq', path: 'README.md' }).snapshot;
+    const after = view({ project: 'quirq', path: 'README.md' }).snapshot;
     expect(after.file?.content).toBe('# quirq, edited');
     expect(after.revision).not.toBe(before.revision);
   });
@@ -199,7 +193,7 @@ describe('workspace API', () => {
 
 describe('raw files', () => {
   const raw = (db: Db, path: string, range?: string) =>
-    renderUi(db, { uri: '/', forwardedUri: `/quirq/quirq/raw/main/${path}`, cookie: null, proto: 'https', range, now: 1_800_000_100 });
+    renderUi(db, { uri: '/', forwardedUri: `/quirq/raw/main/${path}`, cookie: null, proto: 'https', range, now: 1_800_000_100 });
 
   it('read the bytes a Range header asks for, at most MAX_RANGE of them', () => {
     expect(byteRange(null, 100)).toBeNull();
@@ -258,28 +252,28 @@ describe('raw files', () => {
   });
 
   it('show a Markdown image link to a video as a player', () => {
-    const resolve = (url: string) => ({ href: `/quirq/quirq/raw/main/${url}`, inline: true });
-    expect(renderMarkdown('![The demo](media/demo.mp4)', resolve)).toContain('<video src="/quirq/quirq/raw/main/media/demo.mp4" controls');
-    expect(renderMarkdown('![Logo](media/logo.png)', resolve)).toContain('<img src="/quirq/quirq/raw/main/media/logo.png" alt="Logo">');
+    const resolve = (url: string) => ({ href: `/quirq/raw/main/${url}`, inline: true });
+    expect(renderMarkdown('![The demo](media/demo.mp4)', resolve)).toContain('<video src="/quirq/raw/main/media/demo.mp4" controls');
+    expect(renderMarkdown('![Logo](media/logo.png)', resolve)).toContain('<img src="/quirq/raw/main/media/logo.png" alt="Logo">');
   });
 });
 
-const project = (db: Db) => db.project.fullName.find('quirq/quirq')!;
+const project = (db: Db) => db.project.name.find('quirq')!;
 
 describe('append_chat', () => {
   it('commits turns to a log beside the conversation, as the caller', () => {
     const { call, alice, view, project, turn, head, db } = hub();
     const before = head();
-    call(alice, mod.appendChat, { project: 'quirq/quirq', conversation: 'Chat/index.json', turns: [turn('u1', 'Where is the brief?')] });
-    call(alice, mod.appendChat, { project: 'quirq/quirq', conversation: 'Chat/index.json', turns: [turn('a1', 'In Library.', 'assistant')] });
-    const log = view({ space: 'quirq', project: 'quirq', path: 'Chat/index.log.jsonl' }).snapshot.file!;
+    call(alice, mod.appendChat, { project: 'quirq', conversation: 'Chat/index.json', turns: [turn('u1', 'Where is the brief?')] });
+    call(alice, mod.appendChat, { project: 'quirq', conversation: 'Chat/index.json', turns: [turn('a1', 'In Library.', 'assistant')] });
+    const log = view({ project: 'quirq', path: 'Chat/index.log.jsonl' }).snapshot.file!;
     expect(log.format).toBe('jsonl');
     const lines = log.content!.trim().split('\n').map(line => JSON.parse(line));
     expect(lines.map(line => [line.id, line.role, line.author])).toEqual([['u1', 'user', 'alice'], ['a1', 'assistant', 'quirqy']]);
-    expect(view({ space: 'quirq', project: 'quirq', path: 'README.md' }).snapshot.file?.content).toBe('# quirq');
-    const meta = view({ space: 'quirq', project: 'quirq' }).meta;
+    expect(view({ project: 'quirq', path: 'README.md' }).snapshot.file?.content).toBe('# quirq');
+    const meta = view({ project: 'quirq' }).meta;
     expect(meta).toMatchObject({ head: { subject: 'chat: 1 message in Chat/index.log.jsonl', author: 'alice' } });
-    expect(meta.level === 'project' && meta.activity[0]).toMatchObject({ kind: 'ref_updated', agent: 'alice', count: 1 });
+    expect(meta.level === 'project' && meta.activity[0]).toMatchObject({ kind: 'ref_updated', who: 'alice', count: 1 });
 
     // The new commit sits on the old head, and every object it reaches hashes to its id
     // (scripts/e2e.sh also clones it with git and runs git fsck).
@@ -310,8 +304,8 @@ describe('append_chat', () => {
     const big = { kind: 'blob', data: encoder.encode(lines) } as Obj;
     big.oid = hashObject('blob', big.data);
     push({ 'Chat/index.json': CONVERSATION, 'Chat/index.log.jsonl': big.data }, [big]);
-    call(alice, mod.appendChat, { project: 'quirq/quirq', conversation: 'Chat/index.json', turns: [turn('new-1', 'still saving')] });
-    const content = view({ space: 'quirq', project: 'quirq', path: 'Chat/index.log.jsonl' }).snapshot.file!.content!;
+    call(alice, mod.appendChat, { project: 'quirq', conversation: 'Chat/index.json', turns: [turn('new-1', 'still saving')] });
+    const content = view({ project: 'quirq', path: 'Chat/index.log.jsonl' }).snapshot.file!.content!;
     expect(content.startsWith(lines)).toBe(true);
     expect(JSON.parse(content.trim().split('\n').pop()!).id).toBe('new-1');
     const id = project().id;
@@ -321,7 +315,7 @@ describe('append_chat', () => {
 
   it('refuses what it must not write', () => {
     const { call, alice, bob, turn } = hub();
-    const append = (who: TestAuth, conversation: string, turns: object[]) => () => call(who, mod.appendChat, { project: 'quirq/quirq', conversation, turns });
+    const append = (who: TestAuth, conversation: string, turns: object[]) => () => call(who, mod.appendChat, { project: 'quirq', conversation, turns });
     expect(append(bob, 'Chat/index.json', [turn('b1', 'hi')])).toThrow(/permission denied/);
     expect(append(alice, 'README.md', [turn('x', 'hi')])).toThrow(/conversation/);
     expect(append(alice, 'Activity/example.jsonl', [turn('x', 'hi')])).toThrow(/conversation/);
@@ -335,7 +329,7 @@ describe('append_chat', () => {
 });
 
 describe('code views', () => {
-  const code = (db: Db, query: Record<string, string>) => codeView(db, { query: new Map(Object.entries({ space: 'quirq', project: 'quirq', ...query })), viewer: null, now: 1_800_000_100 }) as any;
+  const code = (db: Db, query: Record<string, string>) => codeView(db, { query: new Map(Object.entries({ project: 'quirq', ...query })), viewer: null, now: 1_800_000_100 }) as any;
 
   it('list branches, folders with their last commit and README, and files', () => {
     const { db, push } = hub();
@@ -361,7 +355,7 @@ describe('code views', () => {
   it('page history, filter it by path, and show a commit with its diff', () => {
     const { db, push, call, alice, turn } = hub();
     push({ 'README.md': '# quirq\nsecond line', 'Chat/index.json': CONVERSATION });
-    call(alice, mod.appendChat, { project: 'quirq/quirq', conversation: 'Chat/index.json', turns: [turn('u1', 'hi')] });
+    call(alice, mod.appendChat, { project: 'quirq', conversation: 'Chat/index.json', turns: [turn('u1', 'hi')] });
     const all = code(db, { view: 'commits' });
     expect(all.commits.map((c: { subject: string }) => c.subject)).toEqual(['chat: 1 message in Chat/index.log.jsonl', 'seed', 'seed']);
     expect(all.more).toBe(false);
@@ -375,41 +369,27 @@ describe('code views', () => {
     expect(status(() => code(db, { view: 'commit', oid: 'f'.repeat(40) }))).toBe(404);
   });
 
-  it('describe people: avatars, profiles and who works on a project', () => {
-    const { db, call, alice, bob, view } = hub();
-    call(alice, mod.addProjectMember, { project: 'quirq/quirq', agent: 'bob' });
-    expect(avatarOf(db, 'alice')).toEqual({ name: 'alice', kind: 'personal', githubLogin: '' });
-    expect(avatarOf(db, 'quirq')).toMatchObject({ kind: 'org' });
+  it('describe people: avatars, roles and every project', () => {
+    const { db, call, alice, view } = hub();
+    expect(avatarOf(db, 'alice')).toEqual({ name: 'alice', kind: 'person', githubLogin: '' });
     expect(avatarOf(db, 'nobody')).toEqual({ name: 'nobody', kind: '', githubLogin: '' });
-    const profile = view({ space: 'alice' }).meta;
-    expect(profile).toMatchObject({ level: 'space', kind: 'personal', memberOf: [{ space: 'quirq', kind: 'org', role: 'owner' }], collaborates: [] });
-    expect(view({ space: 'bob' }).meta).toMatchObject({ collaborates: ['quirq/quirq'] });
-    expect(view({ space: 'quirq', project: 'quirq' }).meta).toMatchObject({ owners: ['alice'], members: [], collaborators: ['bob'] });
-    expect(view({}).meta).toMatchObject({ allProjects: [{ fullName: 'quirq/quirq', description: 'the workspace' }] });
-    void bob;
+    expect((view({}).meta as Extract<Meta, { level: 'hub' }>).people).toEqual([{ name: 'alice', role: 'owner', githubLogin: '' }, { name: 'bob', role: '', githubLogin: '' }]);
+    call(alice, mod.addMember, { name: 'bob', role: 'member' });
+    expect((view({}).meta as Extract<Meta, { level: 'hub' }>).people.map(p => p.role)).toEqual(['owner', 'member']);
+    expect(view({ project: 'quirq' }, 'bob').meta).toMatchObject({ canWrite: true, viewerRole: 'member' });
+    expect(view({}).meta).toMatchObject({ allProjects: [{ name: 'quirq', description: 'the workspace' }] });
   });
 });
 
 describe('agents', () => {
-  it('get their own list, apart from the members, with who owns them and where they run', () => {
-    const { db, call, alice, view } = hub();
+  it('are listed on the hub, with whether they are members and where they run, and own their home', () => {
+    const { call, alice, view } = hub();
     const id = (n: number) => n.toString(16).padStart(64, '0');
-    call(alice, mod.createAgent, { name: 'scout', parent: 'quirq', identity: id(1), token: 'one', description: 'reads the web' });
-    call(alice, mod.createAgent, { name: 'helper', parent: 'alice', identity: id(2), token: 'two', description: '' });
-    call(alice, mod.connectAgent, { agent: 'helper', space: 'quirq' });
-    call(alice, mod.addSpaceMember, { space: 'quirq', member: 'bob', role: 'member' });
-
-    const space = view({ space: 'quirq' }).meta;
-    expect(space).toMatchObject({ level: 'space', owners: ['alice'], members: ['bob'], agents: ['scout'] });
-    const agents = space.level === 'space' ? space.agentList : [];
-    expect(agents.map(a => [a.name, a.owned, a.connected, a.parent])).toEqual([['helper', false, true, 'alice'], ['scout', true, false, 'quirq']]);
-    expect(agents[0].spaces).toEqual(['quirq']);
-    expect(agents.every(a => a.running.length === 0)).toBe(true);
-    expect(view({ space: 'alice' }).meta).toMatchObject({ agents: ['helper'] });
-    expect(view({ space: 'quirq', project: 'quirq' }).meta).toMatchObject({ members: ['bob'], agents: ['helper'], collaborators: [] });
-    // The hub lists every agent with its owner, for the home page's Agents tab.
-    const top = view({}).meta;
-    expect(top.level === 'hub' ? top.agentList.map(a => [a.name, a.parent, a.description, a.spaces]) : []).toEqual([['helper', 'alice', '', ['quirq']], ['scout', 'quirq', 'reads the web', []]]);
-    void db;
+    call(alice, mod.createAgent, { name: 'scout', identity: id(1), token: 'one', description: 'reads the web' });
+    call(alice, mod.createAgent, { name: 'helper', identity: id(2), token: 'two', description: '' });
+    call(alice, mod.removeMember, { name: 'helper' });
+    const top = view({}).meta as Extract<Meta, { level: 'hub' }>;
+    expect(top.agents.map(a => [a.name, a.member, a.description, a.running.length])).toEqual([['helper', false, '', 0], ['scout', true, 'reads the web', 0]]);
+    expect(view({ project: 'scout' }).meta).toMatchObject({ agent: { name: 'scout', member: true } });
   });
 });

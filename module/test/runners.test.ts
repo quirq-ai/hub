@@ -24,7 +24,7 @@ const runner = (id: string, owner = 'priya', extra: object = {}) => ({
   sealedToken: 'sealed', capabilities: '{"followUp":true}', isDefault: false, ...extra,
 });
 const worker = (taskId: string, runnerId = 'r1') => ({
-  taskId, runnerId, runnerUrl: 'https://r1.example', launcher: 'priya', space: 'acme', project: 'site',
+  taskId, runnerId, runnerUrl: 'https://r1.example', launcher: 'priya', project: 'site',
   conversation: 'Chat/general/chat.json', title: 'Fix the login test',
 });
 
@@ -80,14 +80,15 @@ describe('workers', () => {
     expect(h.db.worker.taskId.find('t1')).toMatchObject({ status: 'done', result: '{"summary":"ok"}', runnerId: 'r9' });
   });
 
-  it("deleting a builder removes their runners and keeps their workers", () => {
+  it("a person leaving removes their runners and keeps their tasks", () => {
     const { h, call } = hub();
     call(admin, mod.claimAdmin);
+    call(as('owner'), mod.registerPerson, { name: 'owner' });
     const priya = as('priya-subject');
-    call(priya, mod.registerUser, { username: 'priya' });
+    call(priya, mod.registerPerson, { name: 'priya' });
     call(admin, mod.runnerAdd, runner('r1'));
     call(admin, mod.workerAdd, worker('t1'));
-    call(priya, mod.deleteBuilder);
+    call(priya, mod.deletePerson);
     expect(h.db.runner.id.find('r1')).toBeNull();
     expect(h.db.worker.taskId.find('t1')).not.toBeNull();
   });

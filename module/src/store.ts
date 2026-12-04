@@ -16,47 +16,32 @@ export function refKey(projectId: bigint, name: string) {
   return `${projectId}:${name}`;
 }
 
-export function memberKey(projectId: bigint, agent: string) {
-  return `${projectId}:${agent}`;
+// Who is on the hub's team (the member table): owners manage the hub
+// (members, agents, GitHub link, project deletes), members push to every
+// project. An agent can always push to its own home project, the project with
+// its name.
+export function roleOf(db: Db, actor: string | null): 'owner' | 'member' | null {
+  if (!actor) return null;
+  const role = db.member.name.find(actor)?.role;
+  return role === 'owner' || role === 'member' ? role : null;
 }
 
-export function roleKey(space: string, member: string) {
-  return `${space}:${member}`;
+export function isOwner(db: Db, actor: string | null): boolean {
+  return roleOf(db, actor) === 'owner';
 }
 
-// The space a name stands for: a second name of a builder (space_alias)
-// stands for the builder's personal space, any other name for itself. Pages,
-// the API and reducers all take either.
-export function spaceFor(db: Db, name: string): string {
-  if (db.space.name.find(name)) return name;
-  return (db.spaceAlias.name.find(name) ?? db.spaceAlias.name.find(name.toLowerCase()))?.space ?? name;
+export function isMember(db: Db, actor: string | null): boolean {
+  return roleOf(db, actor) !== null;
 }
 
-// "space/project", with a second name of the space replaced by the space.
-export function projectFor(db: Db, fullName: string): string {
-  const at = fullName.indexOf('/');
-  return at < 0 ? fullName : spaceFor(db, fullName.slice(0, at)) + fullName.slice(at);
-}
-
-// Owners of a space: a personal space's builder, an org's owner rows,
-// an agent's parent's owners. A name without a space row owns itself.
-export function ownsSpace(db: Db, space: string, actor: string | null, depth = 0): boolean {
+// Who pushes to a project: the team, and an agent to its own home.
+export function canPush(db: Db, project: string, actor: string | null): boolean {
   if (!actor) return false;
-  const row = db.space.name.find(space);
-  if (!row || row.kind === 'personal') return actor === space;
-  if (row.kind === 'agent') return depth < 4 && ownsSpace(db, row.parent, actor, depth + 1);
-  return db.spaceRole.key.find(roleKey(space, actor))?.role === 'owner';
+  if (isMember(db, actor)) return true;
+  return actor === project && !!db.agent.name.find(actor);
 }
 
-// Owners and members: who pushes to every project of the space.
-// An agent belongs to its own space too.
-export function inSpace(db: Db, space: string, actor: string | null): boolean {
-  if (!actor) return false;
-  if (actor === space && db.space.name.find(space)?.kind === 'agent') return true;
-  return ownsSpace(db, space, actor) || !!db.spaceRole.key.find(roleKey(space, actor));
-}
-
-// Clients repeat watchProject and watchSpace about once a minute; a presence
+// Clients repeat watchProject and watchHub about once a minute; a presence
 // row this much older belongs to a connection that is gone.
 export const PRESENCE_STALE_SECONDS = 180;
 

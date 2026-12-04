@@ -102,9 +102,8 @@ function hub() {
   const call = (auth: TestAuth, reducer: (ctx: any, args: any) => void, args: object = {}) => h.withReducerTx(auth, ctx => reducer(ctx, args));
   const alice = as('alice');
   const bob = as('bob');
-  call(alice, mod.registerUser, { username: 'alice' });
-  call(bob, mod.registerUser, { username: 'bob' });
-  call(alice, mod.createOrg, { name: 'quirq', description: 'our team' });
+  call(alice, mod.registerPerson, { name: 'alice' });
+  call(bob, mod.registerPerson, { name: 'bob' });
   const db = h.db as unknown as Db;
   const push = (project: string, files: Record<string, string>) => {
     const objects: { oid: string; kind: string; data: Uint8Array }[] = [];
@@ -127,7 +126,7 @@ function hub() {
   };
   const view = (query: Record<string, string>) => workspace(db, { query: new Map(Object.entries(query)), viewer: null, now: 1_800_000_100 }) as { snapshot: Snapshot; meta: Meta };
   const files = (fullName: string) => {
-    const project = db.project.fullName.find(fullName)!;
+    const project = db.project.name.find(fullName)!;
     const head = db.gitRef.key.find(`${project.id}:refs/heads/main`)!.oid;
     const out: Record<string, string> = {};
     const walk = (oid: string, base: string) => {
@@ -145,55 +144,56 @@ function hub() {
 }
 
 describe('templates', () => {
-  it('starts a goal space from the built-in template, as one first commit by its creator', () => {
+  it('starts a goal project from the built-in template, as one first commit by its creator', () => {
     const { call, alice, view, files } = hub();
-    call(alice, mod.createProjectFromTemplate, { space: 'quirq', name: 'launch', description: 'the launch', template: '', goal: 'Ship the new site by December 1.' });
-    const { out, head, project } = files('quirq/launch');
+    call(alice, mod.createProjectFromTemplate, { name: 'launch', description: 'the launch', template: '', goal: 'Ship the new site by December 1.' });
+    const { out, head, project } = files('launch');
     expect(Object.keys(out)).toEqual(expect.arrayContaining(['SPACE.md', 'README.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'Chat/general/README.md', 'Chat/general/chat.json', 'Vision/README.md']));
     expect(Object.values(out).join('\n')).not.toContain('{{');
     expect(out['Chat/general/README.md']).toContain('Plan how to reach the goal: Ship the new site by December 1.');
     expect(JSON.parse(out['Chat/general/chat.json']).type).toBe('conversation');
     expect(project.defaultBranch).toBe('main');
 
-    const meta = view({ space: 'quirq', project: 'launch' }).meta as Extract<Meta, { level: 'project' }>;
-    expect(meta.head).toMatchObject({ oid: head, author: 'alice', subject: 'Start quirq/launch from the goal space template' });
+    const meta = view({ project: 'launch' }).meta as Extract<Meta, { level: 'project' }>;
+    expect(meta.head).toMatchObject({ oid: head, author: 'alice', subject: 'Start launch from the goal template' });
     expect(meta.goal).toMatchObject({ title: 'launch', goal: 'Ship the new site by December 1.', owners: ['alice'], template: null });
     expect(meta.goal!.outcomes[0]).toMatchObject({ done: false, owner: 'alice' });
     expect(meta.bytes).toBeGreaterThan(0);
 
-    const card = view({ space: 'quirq' }).snapshot.directory.entries.find(entry => entry.name === 'launch')!;
+    const card = view({}).snapshot.directory.entries.find(entry => entry.name === 'launch')!;
     expect(card).toMatchObject({ goal: 'Ship the new site by December 1.', progress: { done: 0, total: 2 } });
     expect(card.template).toBeUndefined();
   });
 
   it('lists projects marked as templates and copies one, leaving the template as it was', () => {
     const { call, alice, bob, push, files, templates, view } = hub();
-    call(alice, mod.createProject, { space: 'quirq', name: 'playbook', description: 'how we launch' });
-    push('quirq/playbook', {
+    call(alice, mod.createProject, { name: 'playbook', description: 'how we launch' });
+    push('playbook', {
       'SPACE.md': '# Launch playbook\n\n## Goal\n\n{{goal}}\n\n## Outcomes\n\n- [x] Brief written\n- [ ] Launched\n\n## Owners\n\n- alice\n\n## Template\n\nFor any launch: brief, channels, checklist.\n',
       'Chat/brief/README.md': '# Brief\n\n## Owner\n\n{{owner}}\n',
       'notes.txt': 'kept as is {{goal}}',
     });
-    call(alice, mod.createProject, { space: 'quirq', name: 'plain', description: '' });
-    push('quirq/plain', { 'README.md': '# not a template' });
+    call(alice, mod.createProject, { name: 'plain', description: '' });
+    push('plain', { 'README.md': '# not a template' });
 
-    expect(templates().map(t => [t.id, t.title, t.builtin])).toEqual([['goal', 'Goal space', true], ['quirq/playbook', 'Launch playbook', false]]);
+    expect(templates().map(t => [t.id, t.title, t.builtin])).toEqual([['goal', 'Goal project', true], ['playbook', 'Launch playbook', false]]);
     expect(templates()[1]).toMatchObject({ about: 'For any launch: brief, channels, checklist.', outcomes: 2 });
-    expect(view({ space: 'quirq' }).snapshot.directory.entries.find(entry => entry.name === 'playbook')).toMatchObject({ template: true, progress: { done: 1, total: 2 } });
+    expect(view({}).snapshot.directory.entries.find(entry => entry.name === 'playbook')).toMatchObject({ template: true, progress: { done: 1, total: 2 } });
 
-    // Anyone may start from a template, in a space they belong to.
-    call(bob, mod.createProjectFromTemplate, { space: 'bob', name: 'q4-launch', description: '', template: 'quirq/playbook', goal: 'Launch Q4.' });
-    const { out } = files('bob/q4-launch');
+    // Any member may start from a template.
+    call(alice, mod.addMember, { name: 'bob', role: 'member' });
+    call(bob, mod.createProjectFromTemplate, { name: 'q4-launch', description: '', template: 'playbook', goal: 'Launch Q4.' });
+    const { out } = files('q4-launch');
     expect(Object.keys(out).sort()).toEqual(['Chat/brief/README.md', 'SPACE.md', 'notes.txt']);
     expect(out['Chat/brief/README.md']).toContain('bob');
     expect(out['notes.txt']).toBe('kept as is {{goal}}');
     expect(parseSpace(out['SPACE.md'])).toMatchObject({ title: 'Launch playbook', goal: 'Launch Q4.', owners: ['bob'], template: null });
     expect(parseSpace(out['SPACE.md']).outcomes.every(o => !o.done)).toBe(true);
-    expect(parseSpace(files('quirq/playbook').out['SPACE.md']).template).toBe('For any launch: brief, channels, checklist.');
+    expect(parseSpace(files('playbook').out['SPACE.md']).template).toBe('For any launch: brief, channels, checklist.');
 
-    expect(() => call(bob, mod.createProjectFromTemplate, { space: 'bob', name: 'x', description: '', template: 'quirq/plain', goal: '' })).toThrow(/not a template/);
-    expect(() => call(bob, mod.createProjectFromTemplate, { space: 'bob', name: 'y', description: '', template: 'quirq/nope', goal: '' })).toThrow(/no template/);
-    expect(() => call(bob, mod.createProjectFromTemplate, { space: 'quirq', name: 'z', description: '', template: '', goal: '' })).toThrow(/permission denied/);
-    expect(() => call(bob, mod.createProjectFromTemplate, { space: 'bob', name: 'q4-launch', description: '', template: '', goal: '' })).toThrow(/already exists/);
+    expect(() => call(bob, mod.createProjectFromTemplate, { name: 'x', description: '', template: 'plain', goal: '' })).toThrow(/not a template/);
+    expect(() => call(bob, mod.createProjectFromTemplate, { name: 'y', description: '', template: 'nope', goal: '' })).toThrow(/no template/);
+    expect(() => call(as('carol'), mod.createProjectFromTemplate, { name: 'z', description: '', template: '', goal: '' })).toThrow(/no person or agent/);
+    expect(() => call(bob, mod.createProjectFromTemplate, { name: 'q4-launch', description: '', template: '', goal: '' })).toThrow(/already exists/);
   });
 });

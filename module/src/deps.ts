@@ -8,11 +8,11 @@
 // (one imported or mirrored from that GitHub URL, or a quirq:// URL), and
 // whether the pin is that project's newest commit.
 //
-//   GET /api?space=&project=&view=deps
-import { projectFor, readObject, refKey, type Db } from './store';
+//   GET /api?project=&view=deps
+import { readObject, refKey, type Db } from './store';
 import { Renderer } from './ui';
 
-type Project = NonNullable<ReturnType<Db['project']['fullName']['find']>>;
+type Project = NonNullable<ReturnType<Db['project']['name']['find']>>;
 
 export const DEPS_FILE = 'DEPS';
 const DEPS_BYTES = 256 * 1024;
@@ -63,10 +63,10 @@ export function githubRepo(url: string): string {
   return m ? `https://github.com/${m[1]}/${m[2]}`.toLowerCase() : '';
 }
 
-/** <space>/<project> for a quirq:// or spacehub:// URL; '' otherwise. */
+/** The project of a quirq://<host>/<project> URL; '' otherwise. */
 function hubProject(url: string): string {
-  const m = /^(?:quirq|spacehub):\/\/[^/]+\/([a-z0-9][a-z0-9-]*)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i.exec(url.trim());
-  return m ? `${m[1].toLowerCase()}/${m[2]}` : '';
+  const m = /^quirq:\/\/[^/]+\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i.exec(url.trim());
+  return m ? m[1] : '';
 }
 
 export interface PinCommit {
@@ -125,8 +125,8 @@ export function depsView(db: Db, project: Project, now: number) {
     const github = githubRepo(pin.url);
     const byUrl = hubProject(pin.url);
     const id = github ? imported.get(github) : undefined;
-    const sp = byUrl ? db.project.fullName.find(projectFor(db, byUrl)) : id !== undefined ? db.project.id.find(id) : undefined;
-    const dep: Dep = { ...pin, github, project: sp?.fullName ?? '', defaultBranch: sp?.defaultBranch ?? '', status: 'external', behind: 0, pinned: null, head: null };
+    const sp = byUrl ? db.project.name.find(byUrl) : id !== undefined ? db.project.id.find(id) : undefined;
+    const dep: Dep = { ...pin, github, project: sp?.name ?? '', defaultBranch: sp?.defaultBranch ?? '', status: 'external', behind: 0, pinned: null, head: null };
     if (!/^[0-9a-f]{40}$/.test(pin.pin)) return { ...dep, status: 'invalid' };
     if (!sp) return dep;
     const tip = db.gitRef.key.find(refKey(sp.id, `refs/heads/${sp.defaultBranch}`))?.oid ?? '';

@@ -1,11 +1,11 @@
-// The built-in template every hub offers: a goal space, the shape quirq/quirq
+// The built-in template every hub offers: a goal project, the shape quirq/quirq
 // grew into. One goal and the outcomes that prove it (SPACE.md), channels
 // that each deliver one output (Chat/), and rules and routines an agent
 // follows to keep it moving with little help. Placeholders are filled when a
 // project starts from it (space.ts, instantiate).
 export const BUILTIN_TEMPLATE = 'goal';
 
-export const BUILTIN_TITLE = 'Goal space';
+export const BUILTIN_TITLE = 'Goal project';
 
 export const BUILTIN_ABOUT = 'One goal, the outcomes that prove it, channels that each deliver one output, and rules and routines an agent follows to keep it moving.';
 
@@ -52,7 +52,7 @@ ${BUILTIN_ABOUT}
 
 Start with [SPACE.md](SPACE.md): the goal, the outcomes that show it is met,
 who owns it, and the rules and routines everyone here follows. The hub shows
-it at the top of the space, with how many outcomes are done.
+it at the top of the project, with how many outcomes are done.
 
 | Folder | Holds |
 | --- | --- |
@@ -67,13 +67,13 @@ The rules for laying files out are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
   'CONTRIBUTING.md': `# Keeping {{project}} organized
 
-[SPACE.md](SPACE.md) says what this space is for. This file says where things go.
+[SPACE.md](SPACE.md) says what this project is for. This file says where things go.
 
 ## Layout
 
 \`\`\`
 SPACE.md           goal, outcomes, owners, rules, routines
-README.md          what the space is
+README.md          what the project is
 CONTRIBUTING.md    these rules
 CLAUDE.md          the same, pointed at for agents
 Chat/              channels: Chat/<channel>/
@@ -84,7 +84,7 @@ Activity/          feed events, *.jsonl
 \`\`\`
 
 - Every folder has a \`README.md\` that says what goes in it.
-- File names are lowercase kebab-case. Links are relative to the space's root.
+- File names are lowercase kebab-case. Links are relative to the project's root.
 - No secrets, generated files or duplicate copies.
 
 ## Channels
@@ -121,7 +121,7 @@ first, then the channels.
 
   'CLAUDE.md': `# CLAUDE.md
 
-This is a goal space. Read [SPACE.md](SPACE.md) first: its goal and outcomes
+This is a goal project. Read [SPACE.md](SPACE.md) first: its goal and outcomes
 decide what is worth doing, its rules say how, and its routines are what you
 run each time you work here. Lay files out as [CONTRIBUTING.md](CONTRIBUTING.md)
 says.
@@ -161,7 +161,7 @@ who owns each, and the channels that will deliver them.
 One pager
 `,
 
-  'Chat/general/chat.json': conversation('General', 'This space started on {{date}} with one goal: {{goal}} Say what you know so far, drop files in inputs/, and the plan will take shape in output/one-pager.md.'),
+  'Chat/general/chat.json': conversation('General', 'This project started on {{date}} with one goal: {{goal}} Say what you know so far, drop files in inputs/, and the plan will take shape in output/one-pager.md.'),
   'Chat/general/inputs/.gitkeep': '',
   'Chat/general/output/.gitkeep': '',
 

@@ -22,9 +22,9 @@ function hub() {
   const h = createModuleTestHarness(spacetimedb, mod);
   const call = (auth: TestAuth, reducer: (ctx: any, args: any) => void, args: object = {}) => h.withReducerTx(auth, ctx => reducer(ctx, args));
   const alice = as('alice');
-  call(alice, mod.registerUser, { username: 'alice' });
-  call(alice, mod.createProject, { space: 'alice', name: 'notes', description: '' });
-  const id = h.db.project.fullName.find('alice/notes')!.id;
+  call(alice, mod.registerPerson, { name: 'alice' });
+  call(alice, mod.createProject, { name: 'notes', description: '' });
+  const id = h.db.project.name.find('notes')!.id;
   const bytes = () => h.db.projectSize.projectId.find(id)?.bytes;
   return { h, call, alice, bytes };
 }
@@ -35,10 +35,10 @@ describe('project sizes', () => {
     expect(bytes()).toBe(0n);
     const a = object('blob', text('hello\n'));
     const b = object('blob', text('a bit more text\n'));
-    call(alice, mod.putObjects, { project: 'alice/notes', objects: [a, b] });
+    call(alice, mod.putObjects, { project: 'notes', objects: [a, b] });
     expect(bytes()).toBe(BigInt(a.data.length + b.data.length));
     // Objects the project already has are not counted again.
-    call(alice, mod.putObjects, { project: 'alice/notes', objects: [a, b] });
+    call(alice, mod.putObjects, { project: 'notes', objects: [a, b] });
     expect(bytes()).toBe(BigInt(a.data.length + b.data.length));
   });
 
@@ -46,11 +46,11 @@ describe('project sizes', () => {
     const { call, alice, bytes } = hub();
     const data = new Uint8Array(CHUNK_SIZE + 10).fill(7);
     const big = object('blob', data);
-    call(alice, mod.putChunk, { project: 'alice/notes', oid: big.oid, idx: 0, data: data.subarray(0, CHUNK_SIZE) });
-    call(alice, mod.putChunk, { project: 'alice/notes', oid: big.oid, idx: 1, data: data.subarray(CHUNK_SIZE) });
+    call(alice, mod.putChunk, { project: 'notes', oid: big.oid, idx: 0, data: data.subarray(0, CHUNK_SIZE) });
+    call(alice, mod.putChunk, { project: 'notes', oid: big.oid, idx: 1, data: data.subarray(CHUNK_SIZE) });
     expect(bytes()).toBe(0n);
-    call(alice, mod.finishObject, { project: 'alice/notes', oid: big.oid, kind: 'blob', size: BigInt(data.length), chunks: 2 });
-    call(alice, mod.finishObject, { project: 'alice/notes', oid: big.oid, kind: 'blob', size: BigInt(data.length), chunks: 2 });
+    call(alice, mod.finishObject, { project: 'notes', oid: big.oid, kind: 'blob', size: BigInt(data.length), chunks: 2 });
+    call(alice, mod.finishObject, { project: 'notes', oid: big.oid, kind: 'blob', size: BigInt(data.length), chunks: 2 });
     expect(bytes()).toBe(BigInt(data.length));
   });
 });

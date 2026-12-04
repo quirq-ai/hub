@@ -1,11 +1,11 @@
 // SPACE.md: what a project is for, at its root. Its goal, the outcomes that
 // show the goal is met (a Markdown task list), who owns it, the rules and
 // routines everyone (people and agents) follows, and, on a template, when to
-// start from it. The app shows it above everything else, so a space opens on
+// start from it. The app shows it above everything else, so a project opens on
 // its goal and how far along it is, and cards show the same in one line.
 //
 // Templates are projects too: one whose SPACE.md has a "## Template"
-// section, or the built-in goal space (spacetemplate.ts). Starting from one
+// section, or the built-in goal project (spacetemplate.ts). Starting from one
 // copies its files into a new project as one first commit, with the new
 // goal and owner filled in (create_project_from_template in index.ts).
 import { hashObject, serializeTree, type NewObject } from './chat';
@@ -152,20 +152,20 @@ export interface TemplateFile {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
-const NO_GOAL = 'Write the goal of this space in one sentence.';
+const NO_GOAL = 'Write the goal of this project in one sentence.';
 
 /** Fill the placeholders; in JSON, as string content, so the file stays valid. */
 function fillText(text: string, fill: Fill, json: boolean) {
-  const values: Record<string, string> = { space: fill.space, project: fill.project, goal: fill.goal || NO_GOAL, owner: fill.owner, date: fill.date };
-  return text.replace(/\{\{\s*(space|project|goal|owner|date)\s*\}\}/g, (_, key: string) => (json ? JSON.stringify(values[key]).slice(1, -1) : values[key]));
+  const values: Record<string, string> = { hub: fill.space, space: fill.space, project: fill.project, goal: fill.goal || NO_GOAL, owner: fill.owner, date: fill.date };
+  return text.replace(/\{\{\s*(hub|space|project|goal|owner|date)\s*\}\}/g, (_, key: string) => (json ? JSON.stringify(values[key]).slice(1, -1) : values[key]));
 }
 
 /**
- * A template's files as the new project's: placeholders ({{space}},
+ * A template's files as the new project's: placeholders ({{hub}} or {{space}}, the hub's name,
  * {{project}}, {{goal}}, {{owner}}, {{date}}) filled in Markdown and JSON
  * files, and
- * SPACE.md made the new space's: its goal, its creator as owner, every
- * outcome open again, and no "## Template" section (a space started from a
+ * SPACE.md made the new project's: its goal, its creator as owner, every
+ * outcome open again, and no "## Template" section (a project started from a
  * template is not one itself). A template without SPACE.md gets one.
  */
 export function instantiate(files: Map<string, TemplateFile>, fill: Fill): Map<string, TemplateFile> {

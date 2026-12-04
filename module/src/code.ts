@@ -3,11 +3,11 @@
 // search). They reuse the git helpers of the server-rendered pages (ui.ts),
 // so both views of a project always agree.
 //
-//   GET /api?space=&project=&view=refs
-//   GET /api?space=&project=&view=tree&ref=&path=     a folder or a file
-//   GET /api?space=&project=&view=commits&ref=&path=&page=
-//   GET /api?space=&project=&view=commit&oid=
-//   GET /api?space=&project=&view=files&ref=
+//   GET /api?project=&view=refs
+//   GET /api?project=&view=tree&ref=&path=     a folder or a file
+//   GET /api?project=&view=commits&ref=&path=&page=
+//   GET /api?project=&view=commit&oid=
+//   GET /api?project=&view=files&ref=
 import { DELETE, INSERT, diffLines, toHunks } from './diff';
 import { objectKey, objectSize, readObject, readObjectRange, type Db } from './store';
 import { NotFound, Renderer, type Change, type Commit } from './ui';
@@ -21,7 +21,7 @@ const DIFF_MAX_BYTES = 256 * 1024;
 const DIFF_MAX_ROWS = 4000;
 const FILES_MAX = 5000;
 
-type Project = NonNullable<ReturnType<Db['project']['fullName']['find']>>;
+type Project = NonNullable<ReturnType<Db['project']['name']['find']>>;
 const decoder = new TextDecoder('utf-8');
 
 export class CodeError extends Error {
