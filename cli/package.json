@@ -1,0 +1,33 @@
+{
+  "name": "spacehub",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "spacehub client: a gh-style CLI plus the git remote helper (git clone/push/fetch quirq://hub.quirq.dev/owner/space)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "spacehub": "bin/spacehub",
+    "git-remote-quirq": "bin/git-remote-quirq",
+    "git-remote-spacehub": "bin/git-remote-spacehub"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "scripts": {
+    "build": "esbuild src/cli.ts src/remote.ts src/web.ts --bundle --platform=node --format=esm --target=node22 --out-extension:.js=.mjs --outdir=dist --log-level=warning",
+    "typecheck": "tsc --noEmit -p .",
+    "generate": "spacetime generate --yes --lang typescript --out-dir src/module_bindings --module-path ../module",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "blobatar": "^2.7.0",
+    "esbuild": "^0.24.0",
+    "spacetimedb": "2.12.*",
+    "typescript": "~5.6.2"
+  }
+}
