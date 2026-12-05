@@ -20,3 +20,12 @@ test('the Dockerfile copies every module file the CLI imports', () => {
     assert.ok(dockerfile.includes(`COPY module/src/${name}.ts /src/module/src/${name}.ts`), `the Dockerfile's cli stage must copy module/src/${name}.ts`);
   }
 });
+
+test('every module file the Dockerfile copies one by one exists', () => {
+  const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
+  const copied = [...dockerfile.matchAll(/^COPY (module\/src\/[\w-]+\.ts) /gm)].map(m => m[1]);
+  assert.ok(copied.length > 0);
+  for (const file of copied) {
+    assert.ok(fs.existsSync(path.join(root, file)), `the Dockerfile copies ${file}, which does not exist, so the image cannot build`);
+  }
+});
